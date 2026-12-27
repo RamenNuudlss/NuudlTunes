@@ -100,6 +100,7 @@ const SCENES: &[Scene] = &[
             ("plex-choose", fixtures::plex_choose),
             ("plex-catalog", fixtures::plex_catalog),
             ("catalog-gather", fixtures::catalog_gather),
+            ("catalog-artists", fixtures::catalog_artists),
             ("plex-review", fixtures::plex_review),
             ("plex-skipped", fixtures::plex_skipped),
             ("library-scanning", fixtures::library_scanning),

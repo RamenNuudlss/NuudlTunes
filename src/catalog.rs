@@ -23,6 +23,7 @@ static ARTWORK_CLIENT: LazyLock<Option<Client>> = LazyLock::new(|| {
 });
 
 use crate::track_links;
+pub mod follow;
 pub mod gather;
 pub mod shelf;
 
@@ -235,6 +236,7 @@ pub struct Catalog {
     pub shelf: shelf::Shelf,
     /// Tracks of albums and artists being collected for Downloads.
     pub gather: Option<gather::Gather>,
+    pub follows: follow::Follows,
     pub input: TextEdit,
     pub provider: Option<String>,
     pub result: Option<ResultPage>,
@@ -729,6 +731,7 @@ impl App {
             self.catalog.error = Some("The catalog extension has no build for this computer.".into());
             return;
         }
+        self.stop_watching();
         self.catalog.cancel();
         self.catalog.error = None;
         self.catalog.last_failed = None;

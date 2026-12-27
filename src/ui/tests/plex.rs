@@ -108,3 +108,20 @@ fn all_albums_can_be_selected_at_once() {
     click_key(&mut harness, "catalog-select-albums");
     assert!(harness.app.catalog.selected.is_empty());
 }
+
+#[test]
+fn artists_are_followed_from_their_menu_and_listed_in_saved() {
+    use cpui_test::Role;
+    let mut harness = harness_at(fixtures::catalog_results, (1180.0, 1200.0));
+    let at = key_center(&mut harness, "catalog-item-2");
+    harness.secondary_click_at(at);
+    harness.advance(std::time::Duration::from_millis(500));
+    harness.click(Role::MenuItem, "Follow for New Releases");
+    harness.frame();
+    assert_eq!(harness.app.settings.saved.artists[0].name, "KPop Demon Hunters Cast");
+    click_key(&mut harness, "catalog-saved");
+    click_key(&mut harness, "saved-tabs/segment3");
+    assert!(shows(&harness, "KPop Demon Hunters Cast"));
+    click_key(&mut harness, "artist-remove-0");
+    assert!(harness.app.settings.saved.artists.is_empty());
+}

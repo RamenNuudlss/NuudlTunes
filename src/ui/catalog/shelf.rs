@@ -16,7 +16,7 @@ pub(super) fn panel(s: &mut App, ui: &mut Ui<'_>) {
     let saved = &s.settings.saved;
     let watches = tab == 1;
     ui.row().w_fill().gap(8).items_center().flex_wrap().children(|ui| {
-        kit::tabs(ui, "saved-tabs", "Saved", &mut chosen, &[(0, "Download Later"), (1, "Playlists & Albums"), (2, "Recent Searches")]);
+        kit::tabs(ui, "saved-tabs", "Saved", &mut chosen, &[(0, "Download Later"), (1, "Playlists & Albums"), (2, "Recent Searches"), (3, "Artists")]);
         ui.spacer();
         if tab == 2 && !saved.searches.is_empty() {
             clear_searches = kit::icon_button_tinted(ui, "clear-searches", icons::TRASH_2, "Clear Recent Searches", p.error).clicked();
@@ -25,6 +25,13 @@ pub(super) fn panel(s: &mut App, ui: &mut Ui<'_>) {
             later_all = kit::button(ui, "later-all", "To Downloads", Some(icons::ARROW_RIGHT), Variant::Primary).clicked();
         }
     });
+    if tab == 3 {
+        artists(s, ui);
+        if chosen != tab {
+            s.catalog.shelf.tab = chosen;
+        }
+        return;
+    }
     let (count, glyph, title, hint) = match tab {
         2 => (saved.searches.len(), icons::SEARCH, "No Recent Searches", "Your recent searches will appear here."),
         1 => (
@@ -124,6 +131,70 @@ pub(super) fn panel(s: &mut App, ui: &mut Ui<'_>) {
             list.remove(i);
             s.save_settings();
         }
+    }
+}
+
+/// The followed artists, when they were last looked at, and what went wrong.
+fn artists(s: &mut App, ui: &mut Ui<'_>) {
+    let p = pal();
+    if s.settings.saved.artists.is_empty() {
+        ui.key("artists-empty", |ui| {
+            kit::empty(ui, icons::USER_ROUND, "No Followed Artists", "Right-click an artist in the Catalog and choose Follow for New Releases.", |_| {});
+        });
+        return;
+    }
+    let (mut check, mut open, mut remove) = (false, None, None);
+    let mut intents = Vec::new();
+    ui.row().w_fill().gap(8).items_center().children(|ui| {
+        ui.text("Checked every 6 hours while Flacora is open. New releases wait on the Downloads page.").text_sm().text_color(p.text_muted).w_fill();
+        check = kit::button(ui, "artists-check", "Check Now", Some(icons::REFRESH_CW), Variant::Outline).clicked();
+    });
+    kit::group(ui, |ui| {
+        for (i, artist) in s.settings.saved.artists.iter().enumerate() {
+            if i > 0 {
+                kit::separator(ui);
+            }
+            ui.key(format!("artist-{i}"), |ui| {
+                kit::list_row(ui, |ui| {
+                    let image = artist.artwork.as_deref().and_then(|url| s.catalog.artwork(url)).cloned();
+                    let cover = art(ui, "artist-artwork", image.as_ref(), icons::USER_ROUND, theme::LEAD, true);
+                    if image.is_none()
+                        && let Some(url) = &artist.artwork
+                    {
+                        want_art(ui, &cover, url, i, &mut intents);
+                    }
+                    let watching = s.watching() == Some(artist.url.as_str());
+                    let error = s.catalog.follows.errors.get(&artist.url).filter(|_| !watching);
+                    let detail = match error {
+                        _ if watching => "Checking…".to_owned(),
+                        Some(error) => format!("Could not check: {error}"),
+                        None if artist.checked <= 1 => "Waiting to be checked".into(),
+                        None => format!("{} releases known · Checked {}", artist.seen.len(), crate::automation::local_time(artist.checked)),
+                    };
+                    ui.column().w_fill().gap(2).layout_priority(0.5).children(|ui| {
+                        ui.text(&artist.name).font_medium().text_color(p.text).truncate();
+                        ui.text(detail).text_sm().text_color(if error.is_some() { p.warning } else { p.text_dim }).truncate();
+                    });
+                    if kit::button(ui, &format!("artist-open-{i}"), "Open", None, Variant::Outline).clicked() {
+                        open = Some(artist.url.clone());
+                    }
+                    if kit::icon_button_tinted(ui, &format!("artist-remove-{i}"), icons::TRASH_2, "Stop Following", p.error).clicked() {
+                        remove = Some((artist.name.clone(), artist.url.clone()));
+                    }
+                });
+            });
+        }
+    });
+    apply(s, intents);
+    if check {
+        s.check_artists_now();
+    }
+    if let Some(url) = open {
+        s.catalog.shelf.open = false;
+        s.open_catalog(url, false);
+    }
+    if let Some((name, url)) = remove {
+        s.toggle_follow(&name, &url, None);
     }
 }
 

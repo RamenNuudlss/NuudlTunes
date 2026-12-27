@@ -29,6 +29,7 @@ enum Intent {
     /// Move one item to Downloads.
     Move(usize),
     MoveSelected,
+    Follow(usize),
     Artwork(String),
 }
 
@@ -194,7 +195,7 @@ fn status(s: &mut App, ui: &mut Ui<'_>) {
 
 /// How far collecting the tracks of albums and artists has come.
 fn gathering(s: &mut App, ui: &mut Ui<'_>) {
-    let Some(gather) = &s.catalog.gather else { return };
+    let Some(gather) = s.catalog.gather.as_ref().filter(|_| s.watching().is_none()) else { return };
     let (title, detail) = (format!("Collecting Tracks: {}", gather.title()), gather.progress());
     let mut cancel = false;
     ui.key("catalog-gather", |ui| {
@@ -240,8 +241,13 @@ fn item_menu(s: &App, ui: &mut Ui<'_>, target: &Response, index: usize, item: &I
             if ui.menu_item(if saved { "Remove from Download Later" } else { "Download Later" }).clicked() {
                 intents.push(Intent::Later(index));
             }
-        } else if ui.menu_item("Open").clicked() {
-            intents.push(Intent::Open(item.url.clone()));
+        } else {
+            if item.kind == Kind::Artist && ui.menu_item(if s.follows(&item.url) { "Stop Following" } else { "Follow for New Releases" }).clicked() {
+                intents.push(Intent::Follow(index));
+            }
+            if ui.menu_item("Open").clicked() {
+                intents.push(Intent::Open(item.url.clone()));
+            }
         }
     });
 }
@@ -375,6 +381,8 @@ fn results(s: &mut App, ui: &mut Ui<'_>, tx: &mut Tx, result: &ResultPage) {
     let mut intents = Vec::new();
     let (mut select_all, mut clear, mut use_tracks, mut more) = (false, false, false, false);
     let mut pick = None;
+    let artist = s.catalog.collection_url().filter(|url| crate::catalog::follow::is_artist_url(url)).map(str::to_owned);
+    let mut follow = false;
 
     ui.key("catalog-result-page", |ui| {
         ui.column().w_fill().gap(14).children(|ui| {
@@ -392,6 +400,10 @@ fn results(s: &mut App, ui: &mut Ui<'_>, tx: &mut Tx, result: &ResultPage) {
                         ui.text(count_label(result)).text_sm().text_color(p.text_muted);
                     });
                 });
+                if let Some(url) = &artist {
+                    let (label, glyph) = if s.follows(url) { ("Following", icons::BOOKMARK_FILLED) } else { ("Follow", icons::BOOKMARK) };
+                    follow = kit::button(ui, "catalog-follow", label, Some(glyph), Variant::Outline).clicked();
+                }
                 if tracks {
                     let (label, glyph) = if all_selected { ("Clear Selection", icons::X) } else { ("Select Loaded Tracks", icons::LIST_CHECKS) };
                     select_all = kit::button(ui, "catalog-select-all", label, Some(glyph), Variant::Outline).clicked();
@@ -442,6 +454,9 @@ fn results(s: &mut App, ui: &mut Ui<'_>, tx: &mut Tx, result: &ResultPage) {
     if clear {
         s.catalog.selected.clear();
     }
+    if follow && let Some(url) = &artist {
+        s.toggle_follow(&result.title, url, result.cover());
+    }
     if let Some(kind) = pick {
         s.catalog.only = kind;
     }
@@ -489,6 +504,11 @@ fn apply(s: &mut App, intents: Vec<Intent>) {
                 s.move_to_downloads(item.into_iter().collect());
             }
             Intent::MoveSelected => s.prepare_catalog_tracks(),
+            Intent::Follow(index) => {
+                if let Some(item) = s.catalog.result.as_ref().and_then(|page| page.items.get(index)).cloned() {
+                    s.toggle_follow(&item.title, &item.url, item.artwork);
+                }
+            }
             Intent::Artwork(url) => s.request_catalog_artwork(&url),
         }
     }

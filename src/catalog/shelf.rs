@@ -14,6 +14,7 @@ pub struct Saved {
     pub searches: Vec<String>,
     pub later: Vec<Bookmark>,
     pub collections: Vec<Bookmark>,
+    pub artists: Vec<super::follow::Artist>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

@@ -1389,3 +1389,20 @@ pub fn catalog_gather(s: &mut App) {
     s.catalog.selected = s.catalog.result.iter().flat_map(|page| &page.items).skip(1).map(|item| item.url.clone()).collect();
     s.catalog.gather = Some(crate::catalog::gather::Gather::sample());
 }
+
+/// Three followed artists: one up to date, one new, and one that could not be checked.
+pub fn catalog_artists(s: &mut App) {
+    catalog_results(s);
+    let artist = |name: &str, checked: u64| crate::catalog::follow::Artist {
+        name: name.into(),
+        url: format!("https://www.deezer.com/artist/{}", name.len()),
+        provider: "deezer-web".into(),
+        seen: (0..12).map(|i| i.to_string()).collect(),
+        checked,
+        ..Default::default()
+    };
+    s.settings.saved.artists = vec![artist("Sample Artist", crate::jobs::now()), artist("New Artist", 0), artist("Another Artist", 1)];
+    s.catalog.follows.errors.insert(s.settings.saved.artists[2].url.clone(), "The catalog request timed out.".into());
+    s.catalog.shelf.open = true;
+    s.catalog.shelf.tab = 3;
+}

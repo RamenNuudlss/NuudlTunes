@@ -1,5 +1,6 @@
 //! Collects every track of chosen albums, playlists and artists in the background, for Downloads.
 
+use super::follow::Watch;
 use super::{App, Item, Kind, MAX_CATALOG_ITEMS, OwnedProcess, ResultPage, read_page};
 use crate::app::Msg;
 use crate::plex::{Index, Level, Track};
@@ -37,6 +38,8 @@ struct Open {
 
 pub struct Gather {
     id: u64,
+    /// Set while looking for a followed artist's new releases instead of collecting for Downloads.
+    pub(super) watch: Option<Watch>,
     provider: String,
     title: String,
     waiting: VecDeque<Source>,
@@ -44,7 +47,7 @@ pub struct Gather {
     seen: BTreeSet<String>,
     groups: Vec<Group>,
     done: usize,
-    failed: Vec<String>,
+    pub(super) failed: Vec<String>,
 }
 
 impl Gather {
@@ -53,6 +56,7 @@ impl Gather {
         let item = Item { kind: Kind::Album, title: "Sample Album".into(), detail: String::new(), url: "https://example.com/album/1".into(), artwork: None };
         Self {
             id: 0,
+            watch: None,
             provider: "deezer-web".into(),
             title: "Sample Artist".into(),
             waiting: (0..9).map(|_| Source { item: item.clone(), artist: String::new() }).collect(),
@@ -93,14 +97,26 @@ impl Gather {
             track.detail.clone_from(&artist);
         }
         if source.item.kind != Kind::Artist {
+            if let Some(watch) = &mut self.watch {
+                watch.read.insert(canonical(&source.item.url));
+            }
             self.add(if source.item.kind == Kind::Album { source.item.title } else { String::new() }, tracks);
             return;
         }
-        let albums: Vec<_> = others.into_iter().filter(|item| item.kind == Kind::Album && !guests.contains(&item.url)).collect();
+        let mut albums: Vec<_> = others.into_iter().filter(|item| item.kind == Kind::Album && !guests.contains(&item.url)).collect();
         // An artist's popular tracks are on the albums too.
-        if albums.is_empty() {
-            self.add(String::new(), tracks);
+        if !albums.is_empty() {
+            tracks.clear();
         }
+        if let Some(watch) = &mut self.watch {
+            if albums.is_empty() {
+                tracks = watch.new_releases(tracks);
+                watch.read.extend(tracks.iter().map(|item| canonical(&item.url)));
+            } else {
+                albums = watch.new_releases(albums);
+            }
+        }
+        self.add(String::new(), tracks);
         for item in albums {
             if self.seen.len() < MAX_COLLECTIONS && self.seen.insert(canonical(&item.url)) {
                 self.waiting.push_back(Source { item, artist: artist.clone() });
@@ -110,7 +126,7 @@ impl Gather {
 
     /// Every track once, and how many repeats were left out. Of a song on several releases, the
     /// one on the largest stays.
-    fn tracks(&self, known: &BTreeSet<String>) -> (Vec<Item>, usize) {
+    pub(super) fn tracks(&self, known: &BTreeSet<String>) -> (Vec<Item>, usize) {
         let mut order: Vec<usize> = (0..self.groups.len()).collect();
         order.sort_by_key(|at| std::cmp::Reverse(self.groups[*at].tracks.len()));
         let mut index = Index::default();
@@ -159,6 +175,7 @@ impl App {
             self.send_tracks(picked);
             return;
         }
+        self.stop_watching();
         if self.catalog.gather.is_some() {
             self.warn("Still collecting the last tracks. Wait for them or cancel first.");
             return;
@@ -171,9 +188,15 @@ impl App {
             return;
         };
         let title = if let [only] = picked.as_slice() { only.title.clone() } else { format!("{} Selected Items", picked.len()) };
+        self.catalog.selected.clear();
+        self.start_gather(provider, title, picked, None);
+    }
+
+    pub(super) fn start_gather(&mut self, provider: String, title: String, picked: Vec<Item>, watch: Option<Watch>) {
         self.catalog.serial += 1;
         let mut gather = Gather {
             id: self.catalog.serial,
+            watch,
             provider,
             title,
             waiting: VecDeque::new(),
@@ -190,7 +213,6 @@ impl App {
                 gather.waiting.push_back(Source { artist: item.detail.clone(), item });
             }
         }
-        self.catalog.selected.clear();
         self.catalog.gather = Some(gather);
         self.gather_next();
     }
@@ -218,8 +240,10 @@ impl App {
                 }
             }
             Err(error) => {
-                self.catalog.gather = None;
-                self.error(error);
+                match self.catalog.gather.take().and_then(|gather| gather.watch) {
+                    Some(watch) => self.postpone(&watch.url, error),
+                    None => self.error(error),
+                }
             }
         }
     }
@@ -258,14 +282,17 @@ impl App {
         self.gather_next();
     }
 
+    /// Links that are in the Library or the queue.
+    pub(super) fn known_tracks(&self) -> BTreeSet<String> {
+        self.library_url_set().into_iter().chain(self.jobs.iter().filter(|job| !job.is_finished()).map(|job| canonical(&job.original_url))).collect()
+    }
+
     fn finish_gather(&mut self) {
-        let Some(gather) = self.catalog.gather.take() else { return };
-        let known: BTreeSet<String> = self
-            .library_url_set()
-            .into_iter()
-            .chain(self.jobs.iter().filter(|job| !job.is_finished()).map(|job| canonical(&job.original_url)))
-            .collect();
-        let (tracks, repeats) = gather.tracks(&known);
+        let Some(mut gather) = self.catalog.gather.take() else { return };
+        if let Some(watch) = gather.watch.take() {
+            return self.finish_watch(&gather, watch);
+        }
+        let (tracks, repeats) = gather.tracks(&self.known_tracks());
         let count = tracks.len();
         if let Some(first) = gather.failed.first() {
             let more = if gather.failed.len() > 1 { format!(" and {} more", gather.failed.len() - 1) } else { String::new() };
@@ -374,6 +401,77 @@ mod tests {
         assert_eq!(app.plex.review.as_ref().unwrap().items.len(), 1);
         app.finish_plex_review();
         assert_eq!(ids(&app), ["n"]);
+    }
+
+    /// Has a followed artist's page show `albums`, whose tracks are named after them.
+    fn look(app: &mut App, albums: &[&str]) {
+        app.catalog.follows = Default::default();
+        app.settings.saved.artists[0].checked = app.settings.saved.artists[0].checked.min(1);
+        app.poll_artists(0.0, &mut crate::compat::Tx::new());
+        assert_eq!(app.watching(), Some("https://open.spotify.com/artist/b"));
+        let items: Vec<_> = albums.iter().map(|id| json_item("album", id, id)).collect();
+        answer(app, json!({ "title": "Band", "items": items, "next": null }));
+        while let Some(title) = opened(app).map(str::to_owned) {
+            answer(app, json!({ "title": title, "items": [json_item("track", &title, &format!("t-{title}"))], "next": null }));
+        }
+    }
+
+    fn waiting(app: &App) -> Vec<&str> {
+        app.settings.saved.later.iter().filter_map(|item| item.url.rsplit('/').next()).collect()
+    }
+
+    #[test]
+    fn a_followed_artist_brings_only_new_releases() {
+        let (mut app, _home) = collecting(Vec::new());
+        app.toggle_follow("Band", "https://open.spotify.com/artist/b", None);
+        look(&mut app, &["Old", "Older"]);
+        assert!(waiting(&app).is_empty() && app.settings.saved.artists[0].seen.len() == 2, "what is out already is only noted");
+        look(&mut app, &["Old", "Older"]);
+        assert!(waiting(&app).is_empty());
+        look(&mut app, &["Fresh", "Old", "Older"]);
+        assert_eq!(waiting(&app), ["t-Fresh"]);
+        assert!(app.url.text.is_empty() && app.jobs.is_empty(), "it waits for the user");
+        look(&mut app, &["Fresh", "Old", "Older"]);
+        assert_eq!(waiting(&app).len(), 1, "a release comes once");
+        app.poll_artists(0.0, &mut crate::compat::Tx::new());
+        assert!(app.watching().is_none(), "the next look is hours away");
+        app.toggle_follow("Band", "https://open.spotify.com/artist/b", None);
+        assert!(app.settings.saved.artists.is_empty());
+    }
+
+    #[test]
+    fn new_releases_in_plex_and_sudden_floods_are_left_out() {
+        let (mut app, _home) = collecting(Vec::new());
+        fixtures::with_plex(&mut app);
+        app.toggle_follow("Sample Artist", "https://open.spotify.com/artist/b", None);
+        look(&mut app, &["Old"]);
+        look(&mut app, &["Sample Track 2", "Old"]);
+        assert!(waiting(&app).is_empty());
+        let many: Vec<String> = (0..40).map(|i| format!("Album {i}")).collect();
+        look(&mut app, &many.iter().map(String::as_str).collect::<Vec<_>>());
+        assert!(waiting(&app).is_empty() && app.settings.saved.artists[0].seen.len() == 42);
+    }
+
+    #[test]
+    fn a_release_that_fails_comes_with_the_next_look_and_the_user_goes_first() {
+        let (mut app, _home) = collecting(Vec::new());
+        app.toggle_follow("Band", "https://open.spotify.com/artist/b", None);
+        look(&mut app, &["Old"]);
+        app.settings.saved.artists[0].checked = 1;
+        app.catalog.follows = Default::default();
+        app.poll_artists(0.0, &mut crate::compat::Tx::new());
+        answer(&mut app, json!({ "title": "Band", "items": [json_item("album", "Fresh", "Fresh"), json_item("album", "Old", "Old")], "next": null }));
+        let id = app.catalog.gather.as_ref().unwrap().id;
+        app.gather_event(id, JobEvent::Exit(Ok(1)));
+        assert!(waiting(&app).is_empty());
+        app.settings.saved.artists[0].checked = 1;
+        app.catalog.follows = Default::default();
+        app.poll_artists(0.0, &mut crate::compat::Tx::new());
+        app.move_to_downloads(vec![item(Kind::Album, "Wanted", "Band", "w")]);
+        assert!(app.watching().is_none() && opened(&app) == Some("Wanted"));
+        app.cancel_gather();
+        look(&mut app, &["Fresh", "Old"]);
+        assert_eq!(waiting(&app), ["t-Fresh"]);
     }
 
     #[test]
