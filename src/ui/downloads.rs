@@ -12,6 +12,7 @@ use cpui::{Color, Ui};
 use kit::group;
 
 pub(super) mod queue;
+mod pending;
 mod tools;
 
 /// How many jobs are in each state.
@@ -137,6 +138,7 @@ fn body(s: &mut App, ui: &mut Ui<'_>, c: &Counts, tx: &mut Tx) {
         composer(s, ui, tx);
         super::import::bar(s, ui, tx);
         super::catalog::gathering(s, ui);
+        pending::list(s, ui);
         later(s, ui);
     }
     if s.automation.open || s.automation.start.is_some() || s.automation.low_space.is_some() {

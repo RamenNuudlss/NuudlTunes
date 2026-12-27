@@ -1420,16 +1420,30 @@ pub fn import_done(s: &mut App) {
     s.catalog.report = Some(crate::catalog::import::Report {
         name: "road trip.csv".into(),
         total: 540,
-        owned: 212,
+        owned: (1..=212).map(|n| (song(&format!("Simmer No. {n}"), "Low Heat"), format!("You have \"Simmer No. {n}\" by Low Heat in Plex (Slow Food)"))).collect(),
         found: 325,
         missing: vec![song("Broth at Midnight (Demo)", "The Midnight Ladles"), song("Untitled 7", "Someone"), song("Slow Simmer", "Low Heat")],
         ..Default::default()
     });
 }
 
+/// The found songs of a list, waiting for Download.
+pub fn import_ready(s: &mut App) {
+    import_done(s);
+    s.jobs.clear();
+    s.url.clear();
+    let song = |title: &str, artist: &str, id: u32| crate::catalog::Item { kind: crate::catalog::Kind::Track, title: title.into(), detail: artist.into(), url: format!("https://open.spotify.com/track/{id:022}"), artwork: None };
+    s.send_tracks(vec![song("Broth at Midnight", "The Midnight Ladles", 1), song("Steam on the Glass", "The Midnight Ladles", 2), song("Slow Simmer", "Low Heat", 3)]);
+}
+
 pub fn import_missing(s: &mut App) {
     import_done(s);
-    s.catalog.report.as_mut().unwrap().open = true;
+    s.catalog.report.as_mut().unwrap().open = Some(crate::catalog::import::Listing::Missing);
+}
+
+pub fn import_skipped(s: &mut App) {
+    import_done(s);
+    s.catalog.report.as_mut().unwrap().open = Some(crate::catalog::import::Listing::Owned);
 }
 
 /// Three followed artists: one up to date, one new, and one that could not be checked.

@@ -33,7 +33,8 @@ NuudlTunes downloads nothing by itself. It uses the same `.fext` extension packa
 
 **Lists of songs**
 - Import a CSV with **Import CSV** on Downloads, or drop the file there. Exports from Exportify, TuneMyMusic, Soundiiz, Shazam and Apple Music work, and so does any sheet with Title and Artist columns.
-- Songs you already have are left out, links are used as they are, and the rest are looked up in the service chosen in Browse. Anything it cannot find can be saved as a new CSV.
+- Songs you already have are left out, links are used as they are, and the rest are looked up in the service chosen in Browse. What it found is listed by name before you download it, and anything it cannot find can be saved as a new CSV.
+- A list may hold a whole library of up to 100,000 songs. Up to 10,000 new ones are taken at a time.
 
 **Artists you follow**
 - Follow an artist and new releases are collected for you while the app is open.

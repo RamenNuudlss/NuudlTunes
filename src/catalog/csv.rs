@@ -2,8 +2,8 @@
 
 use super::valid_url;
 
-/// More rows than this are split by hand: each may need a search of its own.
-const MAX_ROWS: usize = 10_000;
+/// Enough for the list of a whole library.
+const MAX_ROWS: usize = 100_000;
 const NO_HEADER: &str = "The first row must name the columns, such as Title and Artist.";
 
 const TITLES: &[&str] = &["track name", "track title", "song title", "song name", "title", "track", "song", "name"];

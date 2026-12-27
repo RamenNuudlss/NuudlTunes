@@ -864,11 +864,23 @@ fn a_dropped_list_is_imported_and_says_what_it_did() {
     click_key(&mut harness, "import-missing");
     harness.advance(Duration::from_millis(400));
     assert!(shows(&harness, "Nobody"));
-    click_key(&mut harness, "import-missing-close");
+    click_key(&mut harness, "import-list-close");
     harness.advance(Duration::from_millis(400));
     assert!(!shows(&harness, "Nobody"));
     click_key(&mut harness, "import-close");
     assert!(!shows(&harness, "Imported mix.csv"));
+}
+
+#[test]
+fn skipped_songs_of_a_list_say_where_they_are() {
+    let mut harness = harness(fixtures::import_done);
+    click_key(&mut harness, "import-skipped");
+    harness.advance(Duration::from_millis(400));
+    assert!(shows(&harness, "Simmer No. 1 · Low Heat") && shows(&harness, "You have \"Simmer No. 1\" by Low Heat in Plex (Slow Food)"));
+    assert!(shows(&harness, "And 12 more.") && !has_key(&mut harness, "import-missing-save"));
+    click_key(&mut harness, "import-list-close");
+    harness.advance(Duration::from_millis(400));
+    assert!(harness.app.catalog.report.as_ref().unwrap().open.is_none());
 }
 
 #[test]
@@ -910,4 +922,27 @@ fn a_long_list_shows_the_part_it_is_working_on() {
     harness.frame();
     assert_eq!(songs(&harness).last(), Some(&449));
     assert!(!has_key(&mut harness, "queue-later"));
+}
+
+#[test]
+fn songs_in_the_link_box_are_listed_by_name_and_can_be_taken_out() {
+    let mut harness = harness(fixtures::import_ready);
+    assert!(shows(&harness, "3 Songs Ready"));
+    for name in ["Broth at Midnight", "Steam on the Glass", "Low Heat"] {
+        assert!(shows(&harness, name), "{name}");
+    }
+    click_key(&mut harness, "pending-remove-1");
+    assert!(shows(&harness, "2 Songs Ready") && !shows(&harness, "Steam on the Glass"));
+    assert_eq!(harness.app.url.text.split(' ').count(), 2);
+    click_key(&mut harness, "download");
+    assert!(!shows(&harness, "Songs Ready"));
+    assert_eq!(harness.app.jobs.iter().filter_map(|job| job.title.as_deref()).collect::<Vec<_>>(), ["Broth at Midnight", "Slow Simmer"]);
+
+    // A single pasted link says enough; several are listed even without names.
+    harness.app.url = crate::compat::TextEdit::new("https://tidal.com/track/7");
+    harness.frame();
+    assert!(!shows(&harness, "Ready"));
+    harness.app.url = crate::compat::TextEdit::new((0..120).map(|n| format!("https://tidal.com/track/{n}")).collect::<Vec<_>>().join(" "));
+    harness.frame();
+    assert!(shows(&harness, "120 Songs Ready") && has_button(&harness, "Show More (70 Below)"));
 }

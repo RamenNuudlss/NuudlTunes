@@ -15,6 +15,8 @@ use std::path::{Path, PathBuf};
 const MAX_BYTES: u64 = 32 * 1024 * 1024;
 /// Searches at once; those of an extension that opens a browser run one by one.
 const SEARCHES: usize = 3;
+/// New songs taken from one list, each of which may need a search and becomes a download.
+const MAX_NEW: usize = 10_000;
 /// After this many failures in a row the service is not answering, and asking on is no use.
 const MAX_FAILURES: usize = 6;
 pub const EXTENSIONS: &[&str] = &["csv", "tsv", "txt"];
@@ -32,8 +34,8 @@ pub struct Import {
     name: String,
     provider: String,
     total: usize,
-    /// Songs in Plex, the Library or the queue.
-    owned: usize,
+    /// Songs in Plex, the Library or the queue, and where.
+    owned: Vec<(Song, String)>,
     repeats: usize,
     ready: Vec<(usize, Item)>,
     waiting: VecDeque<(usize, Song)>,
@@ -53,7 +55,7 @@ impl Import {
             name: "road trip.csv".into(),
             provider: String::new(),
             total: 540,
-            owned: 212,
+            owned: vec![(Song::default(), String::new()); 212],
             repeats: 0,
             ready: vec![(0, item); 61],
             waiting: vec![(0, Song::default()); 260].into(),
@@ -71,8 +73,8 @@ impl Import {
     pub fn progress(&self) -> String {
         let left = self.waiting.len() + self.running.len();
         let mut parts = vec![format!("{} of {} songs checked", self.total - left, self.total), format!("{} found", self.ready.len())];
-        if self.owned > 0 {
-            parts.push(format!("{} you already have", self.owned));
+        if !self.owned.is_empty() {
+            parts.push(format!("{} you already have", self.owned.len()));
         }
         parts.join(" · ")
     }
@@ -83,19 +85,26 @@ impl Import {
 pub struct Report {
     pub name: String,
     pub total: usize,
-    pub owned: usize,
+    /// Songs the user has, and where.
+    pub owned: Vec<(Song, String)>,
     pub repeats: usize,
     pub found: usize,
     pub missing: Vec<Song>,
     pub stopped: Option<String>,
-    /// Whether the list of missing songs is open.
-    pub open: bool,
+    /// The list of songs that is open.
+    pub open: Option<Listing>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Listing {
+    Owned,
+    Missing,
 }
 
 impl Report {
     pub fn describe(&self) -> String {
         let mut parts = vec![format!("{} song{}", self.total, if self.total == 1 { "" } else { "s" })];
-        for (count, what) in [(self.found, "found"), (self.owned, "you already have"), (self.repeats, "listed twice"), (self.missing.len(), "not found")] {
+        for (count, what) in [(self.found, "found"), (self.owned.len(), "you already have"), (self.repeats, "listed twice"), (self.missing.len(), "not found")] {
             if count > 0 {
                 parts.push(format!("{count} {what}"));
             }
@@ -164,7 +173,7 @@ impl App {
             name,
             provider,
             total: songs.len(),
-            owned: 0,
+            owned: Vec::new(),
             repeats: 0,
             ready: Vec::new(),
             waiting: VecDeque::new(),
@@ -182,8 +191,17 @@ impl App {
             let link = song.link.as_deref().map(canonical);
             let same = |index: &Index| index.find(&song.title, &song.artist, &song.album, song.duration_ms).is_some_and(|found| found.level == Level::Same);
             let named = !song.title.is_empty() && !song.artist.is_empty();
-            if link.as_ref().is_some_and(|link| known.contains(link)) || named && (same(&library) || self.plex.has(&song.title, &song.artist, &song.album, song.duration_ms)) {
-                import.owned += 1;
+            let place = if link.as_ref().is_some_and(|link| known.contains(link)) {
+                Some("Its link is in the Library or the queue".to_owned())
+            } else if !named {
+                None
+            } else if let Some(track) = self.plex.owned(&song.title, &song.artist, &song.album, song.duration_ms) {
+                Some(format!("You have {track}"))
+            } else {
+                same(&library).then(|| "You have it in the Library".to_owned())
+            };
+            if let Some(place) = place {
+                import.owned.push((song, place));
                 continue;
             }
             let repeat = link.is_some_and(|link| !links.insert(link))
@@ -195,6 +213,11 @@ impl App {
             }
             if named {
                 listed.add(Track { title: song.title.clone(), artist: song.artist.clone(), album: song.album.clone(), ..Track::default() });
+            }
+            if import.ready.len() + import.waiting.len() >= MAX_NEW {
+                import.stopped = Some(format!("Only the first {MAX_NEW} new songs were taken. Save the missing ones as a CSV and import that next."));
+                import.missing.push((row, song));
+                continue;
             }
             let direct = song.link.clone().filter(|link| crate::extensions::url_host(link).is_some_and(|host| self.route_download(&host).is_some()));
             if let Some(url) = direct {
@@ -308,7 +331,7 @@ impl App {
             found: items.len(),
             missing: import.missing.into_iter().map(|(_, song)| song).collect(),
             stopped: import.stopped,
-            open: false,
+            open: None,
         });
         if !items.is_empty() {
             self.stop_watching();
@@ -413,6 +436,7 @@ mod tests {
         app.poll_import();
         assert_eq!(ids(&app), ["one", "linked", "remaster"], "in the order of the list");
         let report = app.catalog.report.as_ref().unwrap();
+        assert!(report.owned[0].0.title == "Sample Track 2" && report.owned[0].1.starts_with("You have \"Sample Track 2\" by Sample Artist in Plex"));
         assert_eq!(report.missing.iter().map(Song::describe).collect::<Vec<_>>(), ["Three · Band", "Four · Band", "Nobody"]);
         assert_eq!(report.describe(), "8 songs · 3 found · 1 you already have · 1 listed twice · 3 not found");
         assert!(app.catalog.import.is_none() && app.page == crate::app::Page::Downloads);
@@ -445,6 +469,18 @@ mod tests {
         let report = app.catalog.report.as_ref().unwrap();
         assert_eq!((report.missing.len(), report.found, report.stopped.as_deref()), (20, 0, Some("Too many requests")));
         assert_eq!(csv::read(csv::write(&report.missing).as_bytes()).unwrap(), report.missing, "the rest can be imported again");
+    }
+
+    #[test]
+    fn a_whole_library_is_checked_and_only_new_songs_count() {
+        let owned = "Sample Track 2,Sample Artist,\n".repeat(30_000);
+        let new: String = (0..MAX_NEW + 5).map(|n| format!("Song {n},Band,https://open.spotify.com/track/{n}\n")).collect();
+        let (mut app, _home) = importing(&format!("Title,Artist,Link\n{owned}{new}"));
+        app.poll_import();
+        let report = app.catalog.report.as_ref().unwrap();
+        assert_eq!((report.owned.len(), report.found, report.missing.len()), (30_000, MAX_NEW, 5));
+        assert!(report.stopped.as_ref().unwrap().starts_with("Only the first 10000 new songs"));
+        assert_eq!(app.url.text.split(' ').count(), MAX_NEW);
     }
 
     #[test]

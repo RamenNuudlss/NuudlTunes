@@ -2,6 +2,13 @@
 
 The section of a version is shown in the app when it offers the update.
 
+## 1.2.0
+
+- Songs in the link box are listed by name and cover before you download them, and can be taken out one by one
+- Show Skipped lists the songs an import left out and where you have them
+- Lists of up to 100,000 songs, of which up to 10,000 may be new
+- An import finds songs that a service lists under another name with theirs in brackets
+
 ## 1.1.0
 
 - Import a CSV list of songs, such as a playlist export, with the Import CSV button on Downloads or by dropping the file there

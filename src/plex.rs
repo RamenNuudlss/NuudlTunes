@@ -137,9 +137,10 @@ impl Plex {
         found
     }
 
-    /// Whether the song is there for sure.
-    pub fn has(&self, title: &str, artist: &str, album: &str, duration_ms: u64) -> bool {
-        self.connected() && self.index.find(title, artist, album, duration_ms).is_some_and(|found| found.level == Level::Same)
+    /// What the song is there, when it is for sure.
+    pub fn owned(&self, title: &str, artist: &str, album: &str, duration_ms: u64) -> Option<String> {
+        let found = self.connected().then(|| self.index.find(title, artist, album, duration_ms)).flatten()?;
+        (found.level == Level::Same).then(|| found.track.describe())
     }
 
     fn forget_matches(&self) {

@@ -837,15 +837,29 @@ impl App {
     }
 
     /// Puts tracks in the link box, after asking about those Plex has.
-    /// What Browse or Download Later knows about a link that is about to be queued.
-    pub(crate) fn take_named(&mut self, url: &str) -> Option<Item> {
+    /// What Browse, an imported list or Download Later knows about a link.
+    pub fn named(&self, url: &str) -> Option<Item> {
         let key = crate::destination::canonical(url);
-        self.catalog.sent.remove(&key).or_else(|| {
+        self.catalog.sent.get(&key).cloned().or_else(|| {
             let saved = self.settings.saved.later.iter().find(|entry| crate::destination::canonical(&entry.url) == key)?;
             // Saved as "Title · Artist".
             let (title, detail) = saved.title.split_once(" · ").unwrap_or((&saved.title, ""));
             Some(Item { kind: Kind::Track, title: title.to_owned(), detail: detail.to_owned(), url: url.to_owned(), artwork: saved.artwork.clone() })
         })
+    }
+
+    /// The same for a link that is being queued, after which the queue knows it.
+    pub(crate) fn take_named(&mut self, url: &str) -> Option<Item> {
+        let found = self.named(url);
+        self.catalog.sent.remove(&crate::destination::canonical(url));
+        found
+    }
+
+    /// Takes a song out of the link box.
+    pub fn remove_pending(&mut self, url: &str) {
+        let left: Vec<&str> = self.url.text.split_whitespace().filter(|link| *link != url).collect();
+        self.url = TextEdit::new(left.join(" "));
+        self.catalog.sent.remove(&crate::destination::canonical(url));
     }
 
     pub(crate) fn note_sent(&mut self, tracks: &[Item]) {

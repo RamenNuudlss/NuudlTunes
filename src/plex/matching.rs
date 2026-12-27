@@ -104,6 +104,12 @@ fn without_guest(text: &str) -> &str {
 
 /// A title as its song and its version: "Song (2011 Remaster)" is "song" and "2011 remaster".
 fn split_title(title: &str) -> (String, String) {
+    let (song, versions) = title_parts(title);
+    (song, versions.join(" "))
+}
+
+/// A title's song and, in order of the alphabet, what else stands in brackets or after dashes.
+fn title_parts(title: &str) -> (String, Vec<String>) {
     let mut plain = String::new();
     let mut parts: Vec<String> = Vec::new();
     let mut open: Option<(char, String)> = None;
@@ -122,7 +128,7 @@ fn split_title(title: &str) -> (String, String) {
     parts.extend(pieces.map(str::to_owned));
     let mut versions: Vec<String> = parts.iter().filter(|part| !is_note(part)).map(|part| normalize(without_guest(part))).collect();
     versions.sort();
-    (key(&song), versions.join(" "))
+    (key(&song), versions)
 }
 
 /// The names in an artist line: every credit in full, and the people in it.
@@ -248,8 +254,12 @@ const EDITIONS: &[&str] = &["remaster", "remastered", "digital", "digitally", "m
 /// A title without its edition: "Song - 2011 Remaster" is "song", "Song (Live)" stays live.
 fn without_edition(title: &str) -> String {
     let (song, version) = split_title(title);
-    let ordinary = |word: &str| EDITIONS.contains(&word) || word.trim_end_matches(['s', 't', 'h', 'n', 'd', 'r']).bytes().all(|byte| byte.is_ascii_digit());
-    if version.split(' ').all(ordinary) { song } else { format!("{song} ({version})") }
+    if is_edition(&version) { song } else { format!("{song} ({version})") }
+}
+
+/// Whether the words of a version only name an edition: "2011 remaster", "20th anniversary", "".
+fn is_edition(version: &str) -> bool {
+    version.split(' ').all(|word| EDITIONS.contains(&word) || word.trim_end_matches(['s', 't', 'h', 'n', 'd', 'r']).bytes().all(|byte| byte.is_ascii_digit()))
 }
 
 /// Whether a search result is the wanted track: the same, or [`Level::Close`] for another edition
@@ -260,7 +270,15 @@ pub fn accepts(wanted: &Track, title: &str, line: &str) -> Option<Level> {
         return Some(Level::Same);
     }
     let plain = Track { title: without_edition(&wanted.title), ..wanted.clone() };
-    same(plain, &without_edition(title)).then_some(Level::Close)
+    if same(plain, &without_edition(title)) {
+        return Some(Level::Close);
+    }
+    // Under another name, with the wanted one in brackets: "Ieva's Polka (Ievan Polkka)".
+    let (name, version) = split_title(&wanted.title);
+    let mut parts = title_parts(title).1;
+    let at = parts.iter().position(|part| *part == name && version.is_empty() && versions(part).is_empty() && !is_edition(part))?;
+    parts.remove(at);
+    (parts.iter().all(|part| is_edition(part)) && same(wanted.clone(), &wanted.title)).then_some(Level::Close)
 }
 
 /// A title as it is best searched for, without the guests that services write differently.
@@ -340,6 +358,16 @@ mod tests {
             assert_eq!(accepts(&wanted, title, line), found, "{title} / {line}");
         }
         assert_eq!(accepts(&track("Song - 2011 Remaster", "Band", ""), "Song", "Band"), Some(Level::Close));
+        let polka = track("Ievan Polkka", "Loituma", "");
+        for (title, line, found) in [
+            ("Ieva's Polka (Ievan Polkka)", "Loituma", Some(Level::Close)),
+            ("Ieva's Polka (Ievan Polkka) (1996 Version)", "Loituma", Some(Level::Close)),
+            ("Ieva's Polka (Ievan Polkka) [Radio Mix]", "Loituma", None),
+            ("Ieva's Polka (Ievan Polkka)", "Someone Else", None),
+        ] {
+            assert_eq!(accepts(&polka, title, line), found, "{title} / {line}");
+        }
+        assert_eq!(accepts(&track("Live", "Band", ""), "Song (Live)", "Band"), None);
         assert_eq!(accepts(&track("Song (Live)", "Band", ""), "Song", "Band"), None);
         assert_eq!((search_title("Song (feat. A) [Live]"), search_title("Song ft. B"), search_title("(Intro) Song")), ("Song", "Song", "(Intro) Song"));
     }

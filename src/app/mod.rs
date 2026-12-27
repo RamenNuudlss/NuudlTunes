@@ -259,6 +259,8 @@ pub struct App {
     pub queue_filter: QueueFilter,
     /// Steps of further rows shown before and after those a long queue shows at first.
     pub queue_more: (usize, usize),
+    /// The same for the songs behind the links in the box.
+    pub pending_more: usize,
     pub queue_menu_open: bool,
     /// The Library row whose actions menu is open.
     pub library_menu: Option<usize>,
@@ -386,6 +388,7 @@ impl Default for App {
             queue_paused: false,
             queue_filter: QueueFilter::All,
             queue_more: (0, 0),
+            pending_more: 0,
             queue_menu_open: false,
             library_menu: None,
             player_full: false,
