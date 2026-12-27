@@ -13,10 +13,14 @@ impl App {
     }
 
     pub(crate) fn active_download_duplicate(&self, url: &str) -> bool {
-        let key = canonical(url);
-        self.jobs.iter().any(|job| job.lookup_file.is_none()
-            && matches!(job.status, Status::Queued | Status::Running | Status::Choosing | Status::WaitingRetry | Status::Interrupted)
-            && (canonical(&job.original_url) == key || canonical(&job.url) == key))
+        self.active_downloads().contains(&canonical(url))
+    }
+
+    /// The links of unfinished downloads, as pasted and as resolved.
+    pub(crate) fn active_downloads(&self) -> std::collections::HashSet<String> {
+        self.jobs.iter().filter(|job| job.lookup_file.is_none()
+            && matches!(job.status, Status::Queued | Status::Running | Status::Choosing | Status::WaitingRetry | Status::Interrupted))
+            .flat_map(|job| [canonical(&job.original_url), canonical(&job.url)]).collect()
     }
 
     pub fn set_destination(&mut self, service: Option<&'static crate::services::Service>) {

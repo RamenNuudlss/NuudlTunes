@@ -4,7 +4,7 @@ use super::icons::{self, Lucide};
 use super::kit::{self, As, Tone, Variant, pal};
 use super::theme;
 use crate::app::{App, ConfirmAction, Page, QueueFilter, RESOLVER_KEY, SettingsSection};
-use crate::compat::Image;
+use crate::compat::{Image, Tx};
 use crate::jobs::Status;
 use crate::services::Service;
 use crate::store;
@@ -70,9 +70,9 @@ impl Counts {
     }
 }
 
-pub fn page(s: &mut App, ui: &mut Ui<'_>) {
+pub fn page(s: &mut App, ui: &mut Ui<'_>, tx: &mut Tx) {
     let c = Counts::of(s);
-    kit::page(ui, "downloads-page", None, |_| {}, |ui| body(s, ui, &c));
+    kit::page(ui, "downloads-page", None, |_| {}, |ui| body(s, ui, &c, tx));
     dialogs(s, ui, &c);
 }
 
@@ -113,7 +113,7 @@ fn dialogs(s: &mut App, ui: &mut Ui<'_>, c: &Counts) {
     }
 }
 
-fn body(s: &mut App, ui: &mut Ui<'_>, c: &Counts) {
+fn body(s: &mut App, ui: &mut Ui<'_>, c: &Counts, tx: &mut Tx) {
     if let Some(error) = s.queue_error.clone() {
         let loading = s.queue_loading;
         let mut retry = false;
@@ -134,7 +134,9 @@ fn body(s: &mut App, ui: &mut Ui<'_>, c: &Counts) {
         }
     }
     if !s.loaded || !s.installed.is_empty() || c.total > 0 {
-        composer(s, ui);
+        composer(s, ui, tx);
+        super::import::bar(s, ui, tx);
+        super::catalog::gathering(s, ui);
         later(s, ui);
     }
     if s.automation.open || s.automation.start.is_some() || s.automation.low_space.is_some() {
@@ -207,7 +209,7 @@ fn duplicate_count(s: &App, links: &[String]) -> usize {
 }
 
 /// The link box, its route and the destination.
-fn composer(s: &mut App, ui: &mut Ui<'_>) {
+fn composer(s: &mut App, ui: &mut Ui<'_>, tx: &mut Tx) {
     let p = pal();
     let links = pasted_links(s);
     let service = s.service();
@@ -261,6 +263,16 @@ fn composer(s: &mut App, ui: &mut Ui<'_>) {
                     };
                     if pressed {
                         s.toggle_queue_tools();
+                    }
+                    let list = kit::glyph(ui, icons::FILE_UP, p.text_muted);
+                    let help = "Import a CSV List of Songs, such as an Exported Playlist";
+                    let pressed = if ui.window_size().0 < 900.0 {
+                        kit::icon_button(ui, "import-list", icons::FILE_UP, help).clicked()
+                    } else {
+                        kit::chip(ui, "import-list", "Import CSV", Some(&list), false)
+                    };
+                    if pressed {
+                        s.choose_import(tx);
                     }
                 }
                 ui.row().w_fill().gap(8).items_center().flex_wrap().layout_priority(0.5).children(|ui| {

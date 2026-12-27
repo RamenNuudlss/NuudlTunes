@@ -455,7 +455,11 @@ fn dragged_files_show_where_they_can_be_dropped() {
         return;
     }
     let mut harness = harness(fixtures::queue);
-    for page in ["nav-downloads", "nav-catalog", "nav-library", "nav-settings"] {
+    drag_files(&mut harness, true);
+    assert!(harness.app.list_drop_over && shows(&harness, "Drop to Import"));
+    drag_files(&mut harness, false);
+    assert!(!shows(&harness, "Drop to Import"));
+    for page in ["nav-catalog", "nav-library", "nav-settings"] {
         click_key(&mut harness, page);
         drag_files(&mut harness, true);
         assert!(!harness.app.drop_over && !shows(&harness, "Drop to"), "{page} takes no files");

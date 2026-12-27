@@ -164,7 +164,7 @@ impl App {
         let due = |artist: &Artist| (artist.checked + EVERY_SECONDS).max(follows.retry.get(&artist.url).copied().unwrap_or(0)).max(follows.pause);
         let Some(next) = self.settings.saved.artists.iter().min_by_key(|artist| (due(artist), artist.checked)) else { return };
         let left = due(next).saturating_sub(time);
-        if left > 0 || self.catalog.busy() || self.importing > 0 {
+        if left > 0 || self.catalog.busy() || self.catalog.import.is_some() || self.importing > 0 {
             tx.wake_at(clock + left.clamp(5, 600) as f64);
             return;
         }

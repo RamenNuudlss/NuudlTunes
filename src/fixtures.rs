@@ -115,6 +115,7 @@ pub fn job(app: &mut App, extension: &str, url: &str, status: Status) -> u64 {
         choices: Vec::new(),
         batch_service: None,
         resolved: None,
+        artwork: None,
     });
     id
 }
@@ -1404,6 +1405,31 @@ pub fn catalog_gather(s: &mut App) {
     catalog_results(s);
     s.catalog.selected = s.catalog.result.iter().flat_map(|page| &page.items).skip(1).map(|item| item.url.clone()).collect();
     s.catalog.gather = Some(crate::catalog::gather::Gather::sample());
+}
+
+/// A CSV list being looked up.
+pub fn import_running(s: &mut App) {
+    queue(s);
+    s.catalog.import = Some(crate::catalog::import::Import::sample());
+}
+
+/// A CSV list that is through, with some songs not found.
+pub fn import_done(s: &mut App) {
+    queue(s);
+    let song = |title: &str, artist: &str| crate::catalog::csv::Song { title: title.into(), artist: artist.into(), ..Default::default() };
+    s.catalog.report = Some(crate::catalog::import::Report {
+        name: "road trip.csv".into(),
+        total: 540,
+        owned: 212,
+        found: 325,
+        missing: vec![song("Broth at Midnight (Demo)", "The Midnight Ladles"), song("Untitled 7", "Someone"), song("Slow Simmer", "Low Heat")],
+        ..Default::default()
+    });
+}
+
+pub fn import_missing(s: &mut App) {
+    import_done(s);
+    s.catalog.report.as_mut().unwrap().open = true;
 }
 
 /// Three followed artists: one up to date, one new, and one that could not be checked.

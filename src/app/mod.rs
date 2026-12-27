@@ -179,6 +179,9 @@ pub enum Msg {
     LibraryExported(Result<(PathBuf, usize), String>),
     Plex(Box<crate::plex::Event>),
     Gather(u64, JobEvent),
+    /// A list of songs by its file's name, and the search for one of its rows.
+    ImportRead(String, Result<Vec<crate::catalog::csv::Song>, String>),
+    Import(u64, usize, JobEvent),
     Error(String),
 }
 
@@ -254,6 +257,8 @@ pub struct App {
     pub next_job: u64,
     pub queue_paused: bool,
     pub queue_filter: QueueFilter,
+    /// Steps of further rows shown before and after those a long queue shows at first.
+    pub queue_more: (usize, usize),
     pub queue_menu_open: bool,
     /// The Library row whose actions menu is open.
     pub library_menu: Option<usize>,
@@ -349,6 +354,8 @@ pub struct App {
     /// Extension packages are being dragged over the window.
     pub drop_over: bool,
     pub flac_drop_over: bool,
+    /// A list of songs is dragged over the Downloads page.
+    pub list_drop_over: bool,
     pub(crate) waker: Option<Waker>,
     pub link: Option<Link>,
     /// Interface-only state: pending file dialogs, the applied theme and the clock.
@@ -378,6 +385,7 @@ impl Default for App {
             next_job: 1,
             queue_paused: false,
             queue_filter: QueueFilter::All,
+            queue_more: (0, 0),
             queue_menu_open: false,
             library_menu: None,
             player_full: false,
@@ -457,6 +465,7 @@ impl Default for App {
             pending_checks: BTreeSet::new(),
             drop_over: false,
             flac_drop_over: false,
+            list_drop_over: false,
             waker: None,
             link: None,
             shell: Default::default(),
@@ -800,6 +809,8 @@ impl App {
             }
             Msg::Plex(event) => self.plex_event(*event),
             Msg::Gather(id, event) => self.gather_event(id, event),
+            Msg::ImportRead(name, songs) => self.import_read(name, songs),
+            Msg::Import(id, row, event) => self.import_event(id, row, event),
             Msg::Job(id, event) => self.job_event(id, event),
             Msg::JobStaging(id, staging) => {
                 if let Some(job) = self.jobs.iter_mut().find(|j| j.id == id && j.is_running()) {

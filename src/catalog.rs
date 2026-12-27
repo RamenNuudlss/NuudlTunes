@@ -24,8 +24,10 @@ static ARTWORK_CLIENT: LazyLock<Option<Client>> = LazyLock::new(|| {
 
 use crate::track_links;
 pub mod counts;
+pub mod csv;
 pub mod follow;
 pub mod gather;
+pub mod import;
 pub mod shelf;
 
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
@@ -237,6 +239,9 @@ pub struct Catalog {
     pub shelf: shelf::Shelf,
     /// Tracks of albums and artists being collected for Downloads.
     pub gather: Option<gather::Gather>,
+    /// A CSV list being brought to Downloads, and what came of the last one.
+    pub import: Option<import::Import>,
+    pub report: Option<import::Report>,
     pub follows: follow::Follows,
     pub counts: counts::Counts,
     pub input: TextEdit,
@@ -255,6 +260,8 @@ pub struct Catalog {
     pending: Option<Pending>,
     serial: u64,
     artwork: BTreeMap<String, Option<Image>>,
+    /// Tracks sent to Downloads, by link, so the queue names them before their extension does.
+    sent: BTreeMap<String, Item>,
     artwork_queue: VecDeque<String>,
     artwork_cached: VecDeque<String>,
     artwork_loading: usize,
@@ -830,7 +837,23 @@ impl App {
     }
 
     /// Puts tracks in the link box, after asking about those Plex has.
+    /// What Browse or Download Later knows about a link that is about to be queued.
+    pub(crate) fn take_named(&mut self, url: &str) -> Option<Item> {
+        let key = crate::destination::canonical(url);
+        self.catalog.sent.remove(&key).or_else(|| {
+            let saved = self.settings.saved.later.iter().find(|entry| crate::destination::canonical(&entry.url) == key)?;
+            // Saved as "Title · Artist".
+            let (title, detail) = saved.title.split_once(" · ").unwrap_or((&saved.title, ""));
+            Some(Item { kind: Kind::Track, title: title.to_owned(), detail: detail.to_owned(), url: url.to_owned(), artwork: saved.artwork.clone() })
+        })
+    }
+
+    pub(crate) fn note_sent(&mut self, tracks: &[Item]) {
+        self.catalog.sent.extend(tracks.iter().map(|item| (crate::destination::canonical(&item.url), item.clone())));
+    }
+
     pub(crate) fn send_tracks(&mut self, tracks: Vec<Item>) {
+        self.note_sent(&tracks);
         if !self.ask_about_plex(&tracks, false) {
             self.fill_downloads(tracks.into_iter().map(|item| item.url).collect());
         }
@@ -888,7 +911,7 @@ impl App {
         {
             self.catalog.artwork.remove(&url);
         }
-        if matches!(self.page, Page::Catalog | Page::Artists) {
+        if matches!(self.page, Page::Catalog | Page::Artists | Page::Downloads) {
             self.pump_catalog_artwork();
         } else {
             self.catalog.clear_artwork_queue();

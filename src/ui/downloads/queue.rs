@@ -16,6 +16,10 @@ enum Act {
     Remove(u64),
     Play(String),
     Reveal(String),
+    Earlier,
+    Later,
+    /// Loads the picture Browse had for a track, by its link.
+    Artwork(String),
     Cover(String),
     SaveCurrent(u64),
     Restart(u64),
@@ -97,6 +101,9 @@ fn apply(s: &mut App, ui: &mut Ui<'_>, acts: Vec<Act>) {
             Act::Play(file) => s.play_file(&file),
             Act::Reveal(file) => s.reveal(&file),
             Act::Cover(path) => s.request_history_cover(&path),
+            Act::Earlier => s.queue_more.0 += 1,
+            Act::Later => s.queue_more.1 += 1,
+            Act::Artwork(url) => s.request_catalog_artwork(&url),
             Act::SaveCurrent(id) => s.retry_saving_to_current_folder(id),
             Act::Restart(id) => s.restart_transfer(id),
             Act::ReviewOptions(extension) => {
@@ -213,6 +220,7 @@ fn filters(s: &mut App, ui: &mut Ui<'_>, c: &Counts) {
     });
     if let Some(filter) = pick {
         s.queue_filter = filter;
+        s.queue_more = (0, 0);
     }
 }
 
@@ -253,24 +261,57 @@ fn bulk_choose(s: &App, ui: &mut Ui<'_>, choosing: usize, acts: &mut Vec<Act>) {
     });
 }
 
+/// Rows shown at once of a long queue, such as an imported list.
+const STEP: usize = 100;
+/// Finished rows that stay above the first unfinished one.
+const BEFORE: usize = 5;
+
+/// Which of the rows to show: all of a short queue, else those from where it is working on, and
+/// `more` steps before and after them.
+fn window(finished: &[bool], more: (usize, usize)) -> std::ops::Range<usize> {
+    if finished.len() <= STEP {
+        return 0..finished.len();
+    }
+    let start = finished.iter().position(|finished| !finished).unwrap_or(0).saturating_sub(BEFORE).min(finished.len() - STEP);
+    start.saturating_sub(more.0 * STEP)..finished.len().min(start + (1 + more.1) * STEP)
+}
+
 fn rows(s: &App, ui: &mut Ui<'_>, acts: &mut Vec<Act>) {
     let c = Counts::of(s);
     let filter = effective_filter(s, &buckets(&c));
     let first_queued = s.downloads().find(|j| j.status == Status::Queued).map(|j| j.id);
     ui.key("queue-rows", |ui| {
         group(ui, |ui| {
-            let mut first = true;
-            for job in s.downloads().filter(|job| matches_filter(&job.status, filter)) {
-                if !std::mem::take(&mut first) {
+            let jobs: Vec<&Job> = s.downloads().filter(|job| matches_filter(&job.status, filter)).collect();
+            let shown = window(&jobs.iter().map(|job| job.is_finished()).collect::<Vec<_>>(), s.queue_more);
+            if shown.start > 0 {
+                further(ui, "queue-earlier", &format!("Show Earlier ({} Above)", shown.start), Act::Earlier, acts);
+                kit::separator(ui);
+            }
+            for (index, job) in jobs[shown.clone()].iter().enumerate() {
+                if index > 0 {
                     kit::separator(ui);
                 }
-                ui.key(("job-row", job.id), |ui| job_row(s, ui, job, first_queued, acts));
+                ui.key(("job-row", job.id), |ui| job_row(s, ui, job, first_queued, index < STEP, acts));
+            }
+            if shown.end < jobs.len() {
+                kit::separator(ui);
+                further(ui, "queue-later", &format!("Show More ({} Below)", jobs.len() - shown.end), Act::Later, acts);
             }
         });
     });
 }
 
-fn job_row(s: &App, ui: &mut Ui<'_>, job: &Job, first_queued: Option<u64>, acts: &mut Vec<Act>) {
+fn further(ui: &mut Ui<'_>, key: &str, label: &str, act: Act, acts: &mut Vec<Act>) {
+    ui.row().w_fill().py(6).justify_center().children(|ui| {
+        if kit::button(ui, key, label, None, Variant::Ghost).clicked() {
+            acts.push(act);
+        }
+    });
+}
+
+/// `pictured` is whether the row may load a picture; a long queue would load more than are kept.
+fn job_row(s: &App, ui: &mut Ui<'_>, job: &Job, first_queued: Option<u64>, pictured: bool, acts: &mut Vec<Act>) {
     let p = pal();
     let title = job.title.clone().unwrap_or_else(|| job.url.clone());
     let mut subtitle: Vec<&str> = [job.artist.as_deref(), job.album.as_deref()].into_iter().flatten().filter(|t| !t.is_empty()).collect();
@@ -282,15 +323,19 @@ fn job_row(s: &App, ui: &mut Ui<'_>, job: &Job, first_queued: Option<u64>, acts:
     if let Some(path) = job.cover.as_deref().filter(|path| s.image(Some(path)).is_none()) {
         acts.push(Act::Cover(path.to_owned()));
     }
+    let artwork = job.artwork.as_deref().filter(|_| job.cover.is_none());
+    if let Some(url) = artwork.filter(|_| pictured) {
+        acts.push(Act::Artwork(url.to_owned()));
+    }
     ui.column().w_fill().px(12).py(7).gap(8).hover(|st| st.bg(p.hover)).children(|ui| {
         ui.row().w_fill().min_h(theme::ROW_TALL - 14.0).gap(12).items_center().children(|ui| {
-            kit::cover(ui, s.image(job.cover.as_deref()), theme::LEAD);
+            kit::cover(ui, s.image(job.cover.as_deref()).or_else(|| s.catalog.artwork(artwork?)), theme::LEAD);
             ui.column().w_fill().min_w(80).gap(2).layout_priority(0.5).children(|ui| {
                 ui.text(&title).font_medium().text_color(p.text).truncate();
                 ui.text(subtitle.join(" · ")).text_sm().text_color(p.text_muted).truncate();
             });
             source(s, ui, job, &by);
-            status(ui, job);
+            status(ui, job, s.queue_paused);
             actions(ui, job, first_queued, acts);
         });
         if job.is_running() {
@@ -384,7 +429,7 @@ fn source(s: &App, ui: &mut Ui<'_>, job: &Job, by: &str) {
 }
 
 /// The status as a pill, like an extension's.
-fn status(ui: &mut Ui<'_>, job: &Job) {
+fn status(ui: &mut Ui<'_>, job: &Job, paused: bool) {
     let p = pal();
     ui.key(format!("status-{}", job.id), |ui| {
         if job.status == Status::WaitingRetry {
@@ -393,6 +438,7 @@ fn status(ui: &mut Ui<'_>, job: &Job) {
             return;
         }
         let (glyph, label, tone) = match &job.status {
+            Status::Queued if paused => (icons::PAUSE, "Paused", Tone::Warning),
             Status::Queued => (icons::CLOCK, "Waiting", Tone::Neutral),
             Status::Choosing => (icons::SHARE_2, "Choose a Service", Tone::Accent),
             Status::Running => {

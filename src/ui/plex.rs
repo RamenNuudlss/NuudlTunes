@@ -150,6 +150,9 @@ fn review(s: &mut App, ui: &mut Ui<'_>) {
         let p = pal();
         let others = review.urls.len().saturating_sub(review.items.len());
         ui.column().w_fill().gap(12).children(|ui| {
+            if !review.quick {
+                ui.text(found(review.items.len(), &review.new)).w_fill().font_medium().text_color(p.text);
+            }
             ui.text("Tick the tracks you want to download anyway. The rest are skipped.").text_sm().text_color(p.text_muted);
             ui.scroll().w_fill().max_h(320).children(|ui| {
                 kit::group(ui, |ui| {
@@ -190,10 +193,40 @@ fn review(s: &mut App, ui: &mut Ui<'_>) {
     }
 }
 
+/// How many of the tracks are in Plex already and which are not, by name while that is short.
+fn found(owned: usize, new: &[String]) -> String {
+    let total = owned + new.len();
+    let tracks = |n: usize| if n == 1 { "1 track".to_owned() } else { format!("{n} tracks") };
+    match new {
+        [] if total == 1 => "This track seems to be in Plex already.".to_owned(),
+        [] => format!("Found {}. All of them seem to be in Plex already.", tracks(total)),
+        new if new.len() <= 3 => format!("Found {}. {owned} seem to be in Plex already. New: {}.", tracks(total), new.join(", ")),
+        new => format!("Found {}. {owned} seem to be in Plex already and {} are new.", tracks(total), new.len()),
+    }
+    .replace(". 1 seem ", ". 1 seems ")
+}
+
 /// Whether Plex has the track, or perhaps another version of it.
 pub(super) fn badge(ui: &mut Ui<'_>, level: Level) {
     match level {
         Level::Same => kit::pill_icon(ui, icons::CIRCLE_CHECK, "In Plex", Tone::Success),
         Level::Close => kit::pill_icon(ui, icons::TRIANGLE_ALERT, "Close Match", Tone::Warning),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn the_question_says_what_was_found() {
+        let names = |n: usize| (1..=n).map(|n| format!("Song {n}")).collect::<Vec<_>>();
+        for (owned, new, text) in [
+            (55, 1, "Found 56 tracks. 55 seem to be in Plex already. New: Song 1."),
+            (1, 2, "Found 3 tracks. 1 seems to be in Plex already. New: Song 1, Song 2."),
+            (8, 4, "Found 12 tracks. 8 seem to be in Plex already and 4 are new."),
+            (2, 0, "Found 2 tracks. All of them seem to be in Plex already."),
+            (1, 0, "This track seems to be in Plex already."),
+        ] {
+            assert_eq!(super::found(owned, &names(new)), text);
+        }
     }
 }

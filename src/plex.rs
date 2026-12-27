@@ -4,7 +4,7 @@
 mod matching;
 mod server;
 
-pub use matching::{Index, Level, Match, Track};
+pub use matching::{Index, Level, Match, Track, accepts, search_title};
 pub use server::{Config, Library};
 
 use crate::app::{App, Msg};
@@ -49,6 +49,8 @@ pub struct Review {
     pub items: Vec<ReviewItem>,
     /// Every track that was asked for, in order.
     pub urls: Vec<String>,
+    /// The names of those Plex does not have.
+    pub new: Vec<String>,
     /// Queue straight away instead of filling the link box.
     pub quick: bool,
 }
@@ -133,6 +135,11 @@ impl Plex {
         let found = self.index.find(title, detail, "", 0);
         self.seen.borrow_mut().insert(url.to_owned(), found.clone());
         found
+    }
+
+    /// Whether the song is there for sure.
+    pub fn has(&self, title: &str, artist: &str, album: &str, duration_ms: u64) -> bool {
+        self.connected() && self.index.find(title, artist, album, duration_ms).is_some_and(|found| found.level == Level::Same)
     }
 
     fn forget_matches(&self) {
@@ -372,7 +379,9 @@ impl App {
         if items.is_empty() {
             return false;
         }
-        self.plex.review = Some(Review { urls: tracks.iter().map(|item| item.url.clone()).collect(), items, quick });
+        let known: BTreeSet<&str> = items.iter().map(|item| item.url.as_str()).collect();
+        let new = tracks.iter().filter(|item| !known.contains(item.url.as_str())).map(|item| item.title.clone()).collect();
+        self.plex.review = Some(Review { new, urls: tracks.iter().map(|item| item.url.clone()).collect(), items, quick });
         true
     }
 

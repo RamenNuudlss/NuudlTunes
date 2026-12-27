@@ -58,6 +58,8 @@ struct StoredJob {
     album: Option<String>,
     quality: Option<String>,
     cover: Option<String>,
+    #[serde(default)]
+    artwork: Option<String>,
     log: Vec<String>,
     saved: Vec<String>,
     #[serde(default)]
@@ -133,7 +135,7 @@ fn snapshot(app: &App) -> Snapshot {
             finishing: job.finishing.clone(),
             status: if job.cancelling { Status::Cancelled } else { job.status.clone() },
             title: job.title.clone(), artist: job.artist.clone(), album: job.album.clone(),
-            quality: job.quality.clone(), cover: job.cover.clone(),
+            quality: job.quality.clone(), cover: job.cover.clone(), artwork: job.artwork.clone(),
             log: job.log.iter().rev().take(100).collect::<Vec<_>>().into_iter().rev()
                 .map(|line| line.chars().take(1024).collect()).collect(),
             saved: job.saved.clone(), finished: job.finished, links: job.links.clone(),
@@ -197,7 +199,7 @@ impl App {
             job.status = if stored.status == Status::Running { Status::Interrupted } else { stored.status };
             if job.status == Status::Interrupted { crate::workflow::finish_attempt(&mut job, "interrupted", None); }
             job.title = stored.title; job.artist = stored.artist; job.album = stored.album;
-            job.quality = stored.quality; job.cover = stored.cover; job.log = stored.log;
+            job.quality = stored.quality; job.cover = stored.cover; job.artwork = stored.artwork; job.log = stored.log;
             job.saved = stored.saved; job.finished = stored.finished; job.links = stored.links;
             if job.extension.manifest.kind == crate::extensions::Kind::Downloader && job.status != Status::Cancelled {
                 let already_recorded = self.history.iter().any(|entry| job.main_file().is_some_and(|file| entry.files.iter().any(|existing| existing == file)));

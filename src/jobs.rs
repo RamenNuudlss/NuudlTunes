@@ -85,6 +85,8 @@ pub struct Job {
     /// 0..=1 while the extension reports progress.
     pub progress: Option<f32>,
     pub cover: Option<String>,
+    /// The picture Browse showed, as a link, until the extension brings a cover.
+    pub artwork: Option<String>,
     pub log: Vec<String>,
     pub saved: Vec<String>,
     /// Fallback paths scraped from plain `Saved ...` lines; used only when no structured `saved` event arrived.
@@ -156,7 +158,17 @@ impl Job {
             choices: Vec::new(),
             batch_service: None,
             resolved: None,
+            artwork: None,
         }
+    }
+
+    /// Takes over what the catalog says about the track. The extension's own words replace it.
+    fn name_after(&mut self, item: crate::catalog::Item) {
+        if !item.title.trim().is_empty() {
+            self.title = Some(item.title);
+        }
+        self.artist = item.detail.split(['·', '•', '|']).map(str::trim).find(|part| !part.is_empty()).map(str::to_owned);
+        self.artwork = item.artwork;
     }
 
     pub fn is_running(&self) -> bool {
@@ -346,8 +358,11 @@ impl App {
         let batch_id = self.next_job;
         let batch_service = (links.len() > 1).then(|| self.batch_service()).flatten();
         let batch_manual = links.len()>1 && self.batch_is_manual();
+        self.lift_idle_pause();
+        let mut active = self.active_downloads();
         for url in links {
-            if self.active_download_duplicate(&url) { duplicates += 1; continue; }
+            let key = crate::destination::canonical(&url);
+            if active.contains(&key) { duplicates += 1; continue; }
             if crate::catalog::is_catalog_url(&url) {
                 self.warn("Open a catalog link on its own to choose tracks from it.");
                 continue;
@@ -371,9 +386,13 @@ impl App {
                 job.batch_service = batch_service;
                 if batch_manual {job.control.destinations.clear();}
             }
+            if let Some(item) = self.take_named(&job.original_url) {
+                job.name_after(item);
+            }
             job.control.plex_allowed = self.plex.take_allowed(&job.original_url);
             self.forget_later(&job.original_url);
             self.jobs.push(job);
+            active.insert(key);
             added += 1;
         }
         if added > 0 {
@@ -383,6 +402,7 @@ impl App {
             self.url.clear();
             self.batch_destination = None;
             self.batch_manual = None;
+            self.say_if_paused();
         }
         if duplicates > 0 { self.warn(format!("Skipped {duplicates} track link(s) already in the queue.")); }
         if !unsupported.is_empty() {
@@ -479,9 +499,13 @@ impl App {
             return;
         };
         let item = self.catalog.result.as_ref().and_then(|page| page.items.iter().find(|item| item.url == url)).map(|item| crate::catalog::Item { detail: self.catalog.credit(item), ..item.clone() });
-        if item.is_some_and(|item| self.ask_about_plex(std::slice::from_ref(&item), true)) {
-            return;
+        if let Some(item) = item {
+            self.note_sent(std::slice::from_ref(&item));
+            if self.ask_about_plex(std::slice::from_ref(&item), true) {
+                return;
+            }
         }
+        self.lift_idle_pause();
         let picks = extension
             .manifest
             .options
@@ -491,6 +515,9 @@ impl App {
         let id = self.next_job;
         self.next_job += 1;
         let mut job = Job::queued(id, url, self.detect_service(&host), extension, picks, &self.settings);
+        if let Some(item) = self.take_named(&job.original_url) {
+            job.name_after(item);
+        }
         let label = if title.trim().is_empty() {
             "track".to_owned()
         } else {
@@ -501,7 +528,22 @@ impl App {
         self.forget_later(&job.original_url);
         self.jobs.push(job);
         self.success(format!("Queued {label} for download"));
+        self.say_if_paused();
         self.pump();
+    }
+
+    /// Ends a pause that holds nothing back. It has no button while the queue is empty, so the
+    /// next download would wait for no visible reason.
+    fn lift_idle_pause(&mut self) {
+        if self.queue_paused && self.downloads().all(Job::is_finished) {
+            self.queue_paused = false;
+        }
+    }
+
+    fn say_if_paused(&mut self) {
+        if self.queue_paused {
+            self.warn("The queue is paused. Choose Resume Queue on the Downloads page to start it.");
+        }
     }
 
     fn lookup_job(&mut self, entry: &Entry, extension: Installed, warn_duplicate: bool) -> Option<Job> {

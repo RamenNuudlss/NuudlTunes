@@ -118,6 +118,10 @@ impl Gather {
         for track in tracks.iter_mut().filter(|track| track.detail.trim().is_empty()) {
             track.detail.clone_from(&artist);
         }
+        // An album's page often shows its cover once.
+        for track in tracks.iter_mut().filter(|track| track.artwork.is_none() && source.item.kind == Kind::Album) {
+            track.artwork.clone_from(&source.item.artwork);
+        }
         if source.item.kind != Kind::Artist {
             if let Some(watch) = &mut self.watch {
                 watch.read.insert(canonical(&source.item.url));
@@ -447,8 +451,31 @@ mod tests {
         fixtures::with_plex(&mut app);
         answer(&mut app, json!({ "title": "Sample Album", "items": [json_item("track", "Sample Track 2", "2"), json_item("track", "New", "n")], "next": null }));
         assert_eq!(app.plex.review.as_ref().unwrap().items.len(), 1);
+        assert_eq!(app.plex.review.as_ref().unwrap().new, ["New"]);
         app.finish_plex_review();
         assert_eq!(ids(&app), ["n"]);
+    }
+
+    #[test]
+    fn collected_tracks_are_queued_by_name_and_start_after_an_old_pause() {
+        let mut album = item(Kind::Album, "Album", "Band", "a");
+        album.artwork = Some("https://example.com/cover.jpg".into());
+        let (mut app, _home) = collecting(vec![album]);
+        answer(&mut app, json!({ "title": "Album", "items": [json_item("track", "One", "1")], "next": null }));
+        // Left over from a queue that is empty by now.
+        app.queue_paused = true;
+        app.link = None;
+        app.enqueue();
+        let job = &app.jobs[0];
+        assert_eq!((job.title.as_deref(), job.artist.as_deref(), job.artwork.as_deref()), (Some("One"), Some("Band"), Some("https://example.com/cover.jpg")));
+        assert!(!app.queue_paused && app.next_startable() == Some(0), "nothing holds it back unseen");
+
+        // A pause over waiting downloads is the user's, and is said.
+        app.queue_paused = true;
+        app.url = crate::compat::TextEdit::new("https://open.spotify.com/track/2");
+        app.enqueue();
+        assert!(app.queue_paused && app.next_startable().is_none() && app.jobs[1].title.is_none());
+        assert!(app.notice.as_ref().unwrap().message.starts_with("The queue is paused."));
     }
 
     /// Has a followed artist's page show `albums`, whose tracks are named after them.
@@ -493,7 +520,7 @@ mod tests {
         let (mut app, _home) = collecting(Vec::new());
         fixtures::with_plex(&mut app);
         // Holds the queue, so nothing really runs.
-        app.queue_paused = true;
+        app.automation.start = Some(u64::MAX);
         app.url = crate::compat::TextEdit::new("https://tidal.com/track/1");
         app.set_auto_download_all(true);
         app.toggle_follow("Sample Artist", "https://open.spotify.com/artist/b", None);
@@ -504,6 +531,7 @@ mod tests {
         let queued: Vec<_> = app.jobs.iter().map(|job| job.original_url.as_str()).collect();
         assert_eq!(queued, ["https://open.spotify.com/track/t-Fresh"]);
         assert_eq!(waiting(&app), ["t-Sample Track 3"]);
+        assert_eq!((app.jobs[0].title.as_deref(), app.jobs[0].artist.as_deref()), (Some("Fresh"), Some("Sample Artist")));
         assert_eq!(app.url.text, "https://tidal.com/track/1", "what the user was typing stays");
         app.set_auto_download("https://open.spotify.com/artist/b", false);
         look(&mut app, &["Newer", "Fresh", "Sample Track 3", "Sample Track 2", "Old"]);

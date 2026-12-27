@@ -198,7 +198,7 @@ fn status(s: &mut App, ui: &mut Ui<'_>) {
 }
 
 /// How far collecting the tracks of albums and artists has come.
-fn gathering(s: &mut App, ui: &mut Ui<'_>) {
+pub(super) fn gathering(s: &mut App, ui: &mut Ui<'_>) {
     let Some(gather) = s.catalog.gather.as_ref().filter(|gather| gather.asked_for()) else { return };
     let (title, detail) = (format!("Collecting Tracks: {}", gather.title()), gather.progress());
     let mut cancel = false;

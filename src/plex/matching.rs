@@ -242,6 +242,34 @@ impl Index {
     }
 }
 
+/// Words that name an edition of a recording rather than another one.
+const EDITIONS: &[&str] = &["remaster", "remastered", "digital", "digitally", "mono", "stereo", "single", "album", "version", "edition", "deluxe", "expanded", "anniversary", "bonus", "track", "reissue"];
+
+/// A title without its edition: "Song - 2011 Remaster" is "song", "Song (Live)" stays live.
+fn without_edition(title: &str) -> String {
+    let (song, version) = split_title(title);
+    let ordinary = |word: &str| EDITIONS.contains(&word) || word.trim_end_matches(['s', 't', 'h', 'n', 'd', 'r']).bytes().all(|byte| byte.is_ascii_digit());
+    if version.split(' ').all(ordinary) { song } else { format!("{song} ({version})") }
+}
+
+/// Whether a search result is the wanted track: the same, or [`Level::Close`] for another edition
+/// of the same recording. `None` for another version, such as a live one, or another song.
+pub fn accepts(wanted: &Track, title: &str, line: &str) -> Option<Level> {
+    let same = |track: Track, title: &str| Index::new(vec![track]).find(title, line, "", 0).is_some_and(|found| found.level == Level::Same);
+    if same(wanted.clone(), title) {
+        return Some(Level::Same);
+    }
+    let plain = Track { title: without_edition(&wanted.title), ..wanted.clone() };
+    same(plain, &without_edition(title)).then_some(Level::Close)
+}
+
+/// A title as it is best searched for, without the guests that services write differently.
+pub fn search_title(title: &str) -> &str {
+    let lower = title.to_ascii_lowercase();
+    let end = [" (feat", " [feat", " (ft", " [ft", " (with ", " [with "].iter().filter_map(|word| lower.find(word)).min();
+    without_guest(title[..end.unwrap_or(title.len())].trim())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -293,6 +321,27 @@ mod tests {
         }
         assert_eq!(level(track("Intro", "Band", "First"), "Intro", "Band · First", "", 0), Some(Level::Same));
         assert_eq!(level(track("Song", "Band", "Live"), "Song", "Band", "Live", 0), Some(Level::Same));
+    }
+
+    #[test]
+    fn a_search_result_may_be_another_edition_but_no_other_version() {
+        let wanted = track("Song", "Band; Guest", "Album");
+        for (title, line, found) in [
+            ("Song", "Band · Album", Some(Level::Same)),
+            ("Song (feat. Guest)", "Song · Band", Some(Level::Same)),
+            ("Song - Remastered 2011", "Band", Some(Level::Close)),
+            ("Song (20th Anniversary Edition)", "Band", Some(Level::Close)),
+            ("Song (Live)", "Band", None),
+            ("Song (Acoustic Version)", "Band", None),
+            ("Song", "Band · Live at Wembley", None),
+            ("Song", "Cover Band", None),
+            ("Songs", "Band", None),
+        ] {
+            assert_eq!(accepts(&wanted, title, line), found, "{title} / {line}");
+        }
+        assert_eq!(accepts(&track("Song - 2011 Remaster", "Band", ""), "Song", "Band"), Some(Level::Close));
+        assert_eq!(accepts(&track("Song (Live)", "Band", ""), "Song", "Band"), None);
+        assert_eq!((search_title("Song (feat. A) [Live]"), search_title("Song ft. B"), search_title("(Intro) Song")), ("Song", "Song", "(Intro) Song"));
     }
 
     #[test]

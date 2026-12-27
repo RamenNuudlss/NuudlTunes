@@ -31,6 +31,10 @@ NuudlTunes downloads nothing by itself. It uses the same `.fext` extension packa
 **Whole albums and artists**
 - Right-click a track, album, playlist or artist and choose **Move to Downloads**. Repeats and songs in Plex are left out.
 
+**Lists of songs**
+- Import a CSV with **Import CSV** on Downloads, or drop the file there. Exports from Exportify, TuneMyMusic, Soundiiz, Shazam and Apple Music work, and so does any sheet with Title and Artist columns.
+- Songs you already have are left out, links are used as they are, and the rest are looked up in the service chosen in Browse. Anything it cannot find can be saved as a new CSV.
+
 **Artists you follow**
 - Follow an artist and new releases are collected for you while the app is open.
 - The **Artists** page lists everyone you follow, with downloading new releases on or off for each of them. It is off until you turn it on.

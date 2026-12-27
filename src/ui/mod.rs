@@ -6,6 +6,7 @@ mod checker;
 pub mod chrome;
 mod downloads;
 mod extensions;
+mod import;
 pub mod icons;
 pub mod kit;
 mod library;
@@ -178,6 +179,7 @@ fn frame(s: &mut App, ui: &mut Ui<'_>) {
     }
     s.poll_automation(now, &mut tx);
     s.poll_counts();
+    s.poll_import();
     s.poll_artists(now, &mut tx);
     s.poll_update(now, &mut tx);
     s.tick_notifications(now, &mut tx);
@@ -211,6 +213,8 @@ fn frame(s: &mut App, ui: &mut Ui<'_>) {
         if s.flac_drop_over && !s.flac_checker.entries.is_empty() {
             drop_overlay(ui, icons::FILE_UP, checker::DROP, "FLAC Files");
         }
+    } else if s.list_drop_over {
+        drop_overlay(ui, icons::FILE_UP, "Drop to Import", "A CSV List of Songs");
     } else if s.drop_over && !(s.loaded && s.installed.is_empty()) {
         drop_overlay(ui, icons::PACKAGE_PLUS, "Drop to Install", &format!("Flacora Extension Packages (.{})", store::PACKAGE));
     }
@@ -443,17 +447,20 @@ fn dismiss(s: &mut App) {
     }
 }
 
-/// Files dropped on the window: Extensions installs packages and the Verifier checks FLACs. The
-/// other pages, and the full player over any of them, take none and say where the files go.
+/// Files dropped on the window: Extensions installs packages, the Verifier checks FLACs and
+/// Downloads imports lists of songs. The other pages, and the full player over any of them, take
+/// none and say where the files go.
 fn files(s: &mut App, ui: &mut Ui<'_>) {
     let hovering = ui.files_hovering();
     let covered = s.player_full && s.player.is_some();
     let extensions = s.page == Page::Extensions && !covered;
     let verifier = s.page == Page::FlacChecker && !covered;
+    let downloads = s.page == Page::Downloads && !covered && s.loaded && !s.installed.is_empty();
     // Headless scenes set the hover flags themselves; scripts drag files like a window does.
     if !crate::headless() || crate::scripted() {
         s.drop_over = hovering && extensions;
         s.flac_drop_over = hovering && verifier;
+        s.list_drop_over = hovering && downloads;
     }
     let dropped = ui.dropped_files().to_vec();
     if dropped.is_empty() {
@@ -461,6 +468,7 @@ fn files(s: &mut App, ui: &mut Ui<'_>) {
     }
     s.drop_over = false;
     s.flac_drop_over = false;
+    s.list_drop_over = false;
     let (packages, other): (Vec<_>, Vec<_>) = dropped
         .into_iter()
         .partition(|f| f.extension().is_some_and(|e| store::PACKAGE_EXTENSIONS.iter().any(|ext| e.eq_ignore_ascii_case(ext))));
@@ -474,12 +482,19 @@ fn files(s: &mut App, ui: &mut Ui<'_>) {
         return;
     }
     if verifier && !other.is_empty() {
-        checker::drop_files(s, other);
+        checker::drop_files(s, other.clone());
     } else if other.iter().any(|file| checker::is_flac(file)) {
         s.warn("Open the Verifier to check FLAC files.");
     }
     if !packages.is_empty() {
         s.warn("Open Extensions to install packages.");
+    }
+    if let Some(list) = other.iter().find(|file| crate::catalog::import::is_list(file)) {
+        if downloads {
+            s.import_list(list.clone());
+        } else if !verifier {
+            s.warn("Open Downloads to import a list of songs.");
+        }
     }
 }
 
@@ -620,7 +635,7 @@ fn main_island(s: &mut App, ui: &mut Ui<'_>, tx: &mut Tx) {
         ui.column().fill().bg(p.card).rounded(theme::RADIUS_ISLAND).overflow_hidden().children(|ui| {
             ui.row().fill().children(|ui| {
                 ui.column().fill().children(|ui| match s.page {
-                    Page::Downloads => downloads::page(s, ui),
+                    Page::Downloads => downloads::page(s, ui, tx),
                     Page::Catalog => catalog::page(s, ui, tx),
                     Page::Library => library::page(s, ui, tx),
                     Page::Extensions => extensions::page(s, ui, tx),

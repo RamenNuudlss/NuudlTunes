@@ -290,7 +290,7 @@ pub fn export_entries(path: &Path, entries: &[Entry]) -> Result<usize, String> {
     Ok(entries.len())
 }
 
-fn write_csv_field(out: &mut String, field: &str) {
+pub(crate) fn write_csv_field(out: &mut String, field: &str) {
     let needs_quotes = field.contains([',', '"', '\n', '\r']);
     if !needs_quotes {
         out.push_str(field);

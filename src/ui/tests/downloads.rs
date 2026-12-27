@@ -602,6 +602,8 @@ fn pausing_the_queue_changes_its_button() {
     click_key(&mut harness, "toggle-pause");
     assert!(harness.app.queue_paused);
     assert!(has_button(&harness, "Resume Queue") && !has_button(&harness, "Pause Queue"));
+    let rows = harness.all(Role::Label);
+    assert!(rows.iter().any(|label| label.name() == Some("Paused")) && !rows.iter().any(|label| label.name() == Some("Waiting")), "the rows say why they wait");
     click_key(&mut harness, "toggle-pause");
     assert!(!harness.app.queue_paused);
     assert!(has_button(&harness, "Pause Queue") && !has_button(&harness, "Resume Queue"));
@@ -840,4 +842,72 @@ fn a_link_without_an_extension_keeps_its_warning_on_one_line() {
     let warning = text_rect(&harness, "No Extension for open.spotify.com");
     let button = key_rect(&mut harness, "open-extensions");
     assert!(button.x >= warning.x + warning.w && button.y < warning.y + warning.h && warning.y < button.y + button.h, "{warning:?} {button:?}");
+}
+
+// ------------------------------------------------------------------ CSV lists
+
+#[test]
+fn a_dropped_list_is_imported_and_says_what_it_did() {
+    let folder = tempfile::tempdir().unwrap();
+    let list = folder.path().join("mix.csv");
+    std::fs::write(&list, "Title,Artist,Link\nNew One,Band,https://tidal.com/track/901\nNobody,,\n").unwrap();
+    let mut harness = harness(fixtures::queue);
+    assert!(has_key(&mut harness, "import-list"));
+    harness.app.import_list(list);
+    harness.frame();
+    harness.frame();
+    assert!(harness.app.url.text.ends_with(" https://tidal.com/track/901"), "what was in the box stays");
+    assert!(shows(&harness, "Imported mix.csv") && shows(&harness, "2 songs · 1 found · 1 not found"));
+    click_key(&mut harness, "download");
+    assert_eq!(harness.app.jobs.last().unwrap().title.as_deref(), Some("New One"), "the queue knows its name");
+
+    click_key(&mut harness, "import-missing");
+    harness.advance(Duration::from_millis(400));
+    assert!(shows(&harness, "Nobody"));
+    click_key(&mut harness, "import-missing-close");
+    harness.advance(Duration::from_millis(400));
+    assert!(!shows(&harness, "Nobody"));
+    click_key(&mut harness, "import-close");
+    assert!(!shows(&harness, "Imported mix.csv"));
+}
+
+#[test]
+fn a_running_import_can_be_cancelled() {
+    let mut harness = harness(fixtures::import_running);
+    assert!(shows(&harness, "Importing road trip.csv") && shows(&harness, "280 of 540 songs checked · 61 found · 212 you already have"));
+    click_key(&mut harness, "import-cancel");
+    assert!(harness.app.catalog.import.is_none() && !shows(&harness, "Importing"));
+}
+
+#[test]
+fn a_long_list_shows_the_part_it_is_working_on() {
+    let folder = tempfile::tempdir().unwrap();
+    let list = folder.path().join("mix.csv");
+    let rows: String = (0..450).map(|n| format!("Song {n},Band,https://tidal.com/track/{n}\n")).collect();
+    std::fs::write(&list, format!("Title,Artist,Link\n{rows}")).unwrap();
+    let mut harness = harness_at(fixtures::home, (1180.0, 9000.0));
+    harness.app.import_list(list);
+    harness.frame();
+    harness.app.enqueue();
+    harness.frame();
+    let songs = |harness: &Harness<App>| -> Vec<usize> {
+        let mut found: Vec<usize> = harness.all(Role::Label).iter().filter_map(|label| label.name()?.strip_prefix("Song ")?.parse().ok()).collect();
+        found.sort_unstable();
+        found
+    };
+    assert_eq!(songs(&harness), (0..100).collect::<Vec<_>>());
+    for job in harness.app.jobs.iter_mut().take(200) {
+        job.status = Status::Done;
+    }
+    harness.frame();
+    assert_eq!(songs(&harness), (195..295).collect::<Vec<_>>());
+    click_key(&mut harness, "queue-earlier");
+    assert_eq!(songs(&harness), (95..295).collect::<Vec<_>>());
+    harness.app.queue_more = (0, 0);
+    click_key(&mut harness, "queue-later");
+    assert_eq!(songs(&harness).last(), Some(&394));
+    harness.app.queue_more.1 = 2;
+    harness.frame();
+    assert_eq!(songs(&harness).last(), Some(&449));
+    assert!(!has_key(&mut harness, "queue-later"));
 }
