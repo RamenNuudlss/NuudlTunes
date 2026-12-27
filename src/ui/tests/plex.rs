@@ -49,3 +49,25 @@ fn a_skipped_download_can_go_on() {
     assert!(harness.app.jobs[0].control.plex_allowed);
     assert_eq!(harness.app.jobs[0].status, crate::jobs::Status::Queued);
 }
+
+#[test]
+fn an_empty_library_can_connect_and_manage_plex() {
+    let mut harness = harness(fixtures::library_empty);
+    click_key(&mut harness, "empty-connect-plex");
+    assert!(harness.app.plex.open);
+    click_key(&mut harness, "plex-close");
+    fixtures::with_plex(&mut harness.app);
+    harness.frame();
+    assert!(!has_key(&mut harness, "empty-connect-plex"));
+    click_key(&mut harness, "plex-manage");
+    assert!(harness.app.plex.open);
+}
+
+#[test]
+fn the_connect_button_fits_the_smallest_window() {
+    let size = crate::ui::theme::MIN_WINDOW;
+    for (scene, key) in [(fixtures::library as fn(&mut crate::app::App), "clear-history"), (fixtures::library_empty, "empty-connect-plex")] {
+        let mut harness = harness_at(scene, size);
+        assert!(key_rect(&mut harness, key).right() <= size.0);
+    }
+}

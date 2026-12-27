@@ -89,7 +89,7 @@ pub fn page(s: &mut App, ui: &mut Ui<'_>, tx: &mut Tx) {
                 .show(|ui, r| match &rows[r] {
                     Row::Controls => controls(app, ui, acts),
                     Row::Loading => loading(ui),
-                    Row::Empty => empty(ui, acts),
+                    Row::Empty => empty(app, ui, acts),
                     Row::NoMatch => no_match(ui, acts),
                     Row::Heading(index, label) => browse::heading(ui, *index, label),
                     Row::Entry { index, first, last } => slice(ui, *first, *last, |ui| entry_row(app, ui, acts, *index, now)),
@@ -397,7 +397,7 @@ fn loading(ui: &mut Ui<'_>) {
     });
 }
 
-fn empty(ui: &mut Ui<'_>, acts: &mut Acts) {
+fn empty(s: &App, ui: &mut Ui<'_>, acts: &mut Acts) {
     ui.key("library-empty", |ui| {
         ui.column().w_fill().px(kit::page_side()).children(|ui| {
             kit::empty(ui, icons::LIBRARY, "No Tracks Yet", "Download music or use Scan Folder to add an existing FLAC collection.", |ui| {
@@ -406,6 +406,10 @@ fn empty(ui: &mut Ui<'_>, acts: &mut Acts) {
                 }
                 if kit::button(ui, "empty-scan-folder", "Scan Folder", Some(FOLDER_PLUS), Variant::Outline).clicked() {
                     acts.push(|s, tx| s.pick_scan_folder(tx));
+                }
+                // The page has no header while it is empty.
+                if !s.plex.connected() && kit::button(ui, "empty-connect-plex", "Connect Plex", Some(super::plex::SERVER), Variant::Outline).clicked() {
+                    acts.push(|s, _| s.open_plex());
                 }
             });
         });
