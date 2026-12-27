@@ -1,0 +1,76 @@
+[workspace]
+members = ["xtask"]
+default-members = ["."]
+
+[package]
+name = "flacora"
+version = "1.1.0"
+edition = "2024"
+license = "MIT"
+description = "Flacora: Download tracks in true FLAC from Tidal, Qobuz, Amazon Music & Deezer — no account required."
+
+[dependencies]
+flate2 = "1"
+aes-gcm = { version = "0.10", default-features = false, features = ["aes", "alloc"] }
+httpdate = "1.0"
+md-5 = "0.10.6"
+cpui = { git = "https://github.com/DEEIX-AI/cpui", rev = "19c602dc654202816065bfb40c6338cb064e9786", features = ["jpeg", "webp"] }
+rodio = { version = "0.21", default-features = false, features = ["playback", "symphonia-flac"] }
+resvg = { version = "0.45", default-features = false }
+open = "5"
+metaflac = "0.2"
+roxmltree = "0.21"
+reqwest = { version = "0.12", default-features = false, features = ["blocking", "rustls-tls", "gzip"] }
+rustfft = "6.4.1"
+rusty_flac = "0.5.2"
+semver = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+# Drives the app without a window for `--script`.
+cpui-test = { git = "https://github.com/DEEIX-AI/cpui", rev = "19c602dc654202816065bfb40c6338cb064e9786" }
+sha2 = "0.10"
+symphonia-bundle-flac = "0.6.1"
+symphonia-core = "0.6.1"
+tar = "0.4"
+tempfile = "3"
+zip = { version = "2", default-features = false, features = ["deflate"] }
+rusqlite = { version = "0.43.0", features = ["bundled"] }
+ebur128 = "0.1.11"
+image = { version = "0.25.10", default-features = false, features = ["jpeg", "png", "webp"] }
+chrono = "0.4.45"
+fs2 = "0.4.3"
+notify-rust = "4.19.0"
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.59", features = ["Win32_Foundation", "Win32_Graphics_Gdi", "Win32_Security", "Win32_UI_Accessibility", "Win32_System_JobObjects", "Win32_System_Threading", "Win32_UI_WindowsAndMessaging"] }
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2.191"
+
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2 = "0.6.5"
+block2 = "0.6.2"
+
+[build-dependencies]
+winresource = "0.1"
+
+[dev-dependencies]
+
+# Keep CPUI's software renderer and text shaping fast in debug builds.
+[profile.dev.package.cpui]
+opt-level = 2
+[profile.dev.package.cpui-render]
+opt-level = 2
+[profile.dev.package.harfrust]
+opt-level = 2
+[profile.dev.package.skrifa]
+opt-level = 2
+[profile.dev.package.resvg]
+opt-level = 2
+[profile.dev.package.tiny-skia]
+opt-level = 2
+
+[profile.release]
+lto = "thin"
+codegen-units = 4
+strip = true

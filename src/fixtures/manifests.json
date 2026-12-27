@@ -1,0 +1,1187 @@
+[
+  {
+    "id": "amazon-web",
+    "name": "Amazon Music Web",
+    "version": "1.0.3",
+    "package_format": 3,
+    "kind": "metadata",
+    "description": "amazon-web.example",
+    "services": [
+      "Amazon Music"
+    ],
+    "executable": {
+      "windows-x64": "amazon-web.exe",
+      "windows-arm64": "amazon-web.exe",
+      "linux-x64": "amazon-web",
+      "linux-arm64": "amazon-web",
+      "macos-arm64": "amazon-web",
+      "macos-x64": "amazon-web"
+    },
+    "args": [
+      "{file}",
+      "--url",
+      "{url}"
+    ],
+    "catalog": true,
+    "writes_tags": true,
+    "hosts": [
+      "music.amazon.com",
+      "music.amazon.co.uk",
+      "music.amazon.de",
+      "music.amazon.co.jp"
+    ],
+    "options": [
+      {
+        "key": "cover-size",
+        "label": "Cover Art Size",
+        "default": "1400",
+        "choices": [
+          {
+            "value": "500",
+            "label": "500 px"
+          },
+          {
+            "value": "1000",
+            "label": "1000 px"
+          },
+          {
+            "value": "1400",
+            "label": "1400 px"
+          }
+        ],
+        "args": [
+          "--cover-size",
+          "{value}"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "betterlyrics",
+    "name": "Better Lyrics",
+    "version": "1.0.1",
+    "package_format": 3,
+    "kind": "lyrics",
+    "description": "betterlyrics.example",
+    "services": [
+      "Better Lyrics"
+    ],
+    "executable": {
+      "windows-x64": "betterlyrics.exe",
+      "windows-arm64": "betterlyrics.exe",
+      "linux-x64": "betterlyrics",
+      "linux-arm64": "betterlyrics",
+      "macos-arm64": "betterlyrics",
+      "macos-x64": "betterlyrics"
+    },
+    "args": [
+      "{file}"
+    ],
+    "status_url": "https://status.betterlyrics.example/health",
+    "status_response": {
+      "type": "health"
+    }
+  },
+  {
+    "id": "hermes",
+    "name": "Hermes",
+    "version": "1.0.2",
+    "package_format": 3,
+    "description": "hermes.example",
+    "services": [
+      "Amazon Music"
+    ],
+    "hosts": [
+      "music.amazon.com"
+    ],
+    "executable": {
+      "windows-x64": "hermes.exe",
+      "linux-x64": "hermes",
+      "linux-arm64": "hermes",
+      "macos-arm64": "hermes",
+      "macos-x64": "hermes"
+    },
+    "args": [
+      "{url}",
+      "--output",
+      "{output}"
+    ],
+    "options": [
+      {
+        "key": "quality",
+        "label": "FLAC Quality",
+        "default": "cd",
+        "choices": [
+          {
+            "value": "cd",
+            "label": "CD",
+            "audio_quality": "cd"
+          },
+          {
+            "value": "best",
+            "label": "Highest Available",
+            "audio_quality": "best"
+          }
+        ],
+        "args": [
+          "--quality",
+          "{value}"
+        ]
+      }
+    ],
+    "requires": [
+      "ffmpeg"
+    ],
+    "status_url": "https://status.hermes.example/health"
+  },
+  {
+    "id": "deezer-web",
+    "name": "Deezer Web",
+    "version": "1.0.3",
+    "package_format": 3,
+    "kind": "metadata",
+    "description": "deezer-web.example",
+    "services": [
+      "Deezer"
+    ],
+    "executable": {
+      "windows-x64": "deezer-web.exe",
+      "windows-arm64": "deezer-web.exe",
+      "linux-x64": "deezer-web",
+      "linux-arm64": "deezer-web",
+      "macos-arm64": "deezer-web",
+      "macos-x64": "deezer-web"
+    },
+    "args": [
+      "{file}",
+      "--url",
+      "{url}"
+    ],
+    "catalog": true,
+    "writes_tags": true,
+    "hosts": [
+      "deezer.com"
+    ],
+    "options": [
+      {
+        "key": "cover-size",
+        "label": "Cover Art Size",
+        "default": "1400",
+        "choices": [
+          {
+            "value": "500",
+            "label": "500 px"
+          },
+          {
+            "value": "1000",
+            "label": "1000 px"
+          },
+          {
+            "value": "1400",
+            "label": "1400 px"
+          }
+        ],
+        "args": [
+          "--cover-size",
+          "{value}"
+        ]
+      }
+    ],
+    "status_url": "https://status.deezer-web.example/health"
+  },
+  {
+    "id": "zeus",
+    "name": "Zeus",
+    "version": "1.0.2",
+    "package_format": 3,
+    "description": "zeus.example",
+    "services": [
+      "Amazon Music",
+      "Qobuz",
+      "Tidal",
+      "Deezer"
+    ],
+    "hosts": [
+      "music.amazon.com",
+      "qobuz.com",
+      "tidal.com",
+      "deezer.com"
+    ],
+    "executable": {
+      "windows-x64": "zeus.exe",
+      "linux-x64": "zeus",
+      "linux-arm64": "zeus",
+      "macos-arm64": "zeus",
+      "macos-x64": "zeus"
+    },
+    "args": [
+      "{url}",
+      "--output",
+      "{output}"
+    ],
+    "options": [
+      {
+        "key": "region",
+        "label": "Server",
+        "default": "us",
+        "choices": [
+          {
+            "value": "us",
+            "label": "USA"
+          },
+          {
+            "value": "eu",
+            "label": "Europe"
+          }
+        ],
+        "args": [
+          "--region",
+          "{value}"
+        ]
+      }
+    ],
+    "status": [
+      "--status"
+    ],
+    "env": {
+      "ZEUS_HOME": "{data}"
+    },
+    "browser": true,
+    "requires": []
+  },
+  {
+    "id": "apollo",
+    "name": "Apollo",
+    "version": "1.0.2",
+    "package_format": 3,
+    "description": "apollo.example",
+    "services": [
+      "Qobuz",
+      "Tidal",
+      "Deezer"
+    ],
+    "hosts": [
+      "open.qobuz.com",
+      "play.qobuz.com",
+      "tidal.com",
+      "deezer.com"
+    ],
+    "executable": {
+      "windows-x64": "apollo.exe",
+      "linux-x64": "apollo",
+      "linux-arm64": "apollo",
+      "macos-arm64": "apollo",
+      "macos-x64": "apollo"
+    },
+    "args": [
+      "{url}",
+      "--output",
+      "{output}"
+    ],
+    "env": {
+      "APOLLO_HOME": "{data}"
+    },
+    "browser": true,
+    "requires": [],
+    "status_url": "https://status.apollo.example/health",
+    "audio_quality": "cd"
+  },
+  {
+    "id": "lrc-red",
+    "name": "LRC Red",
+    "version": "1.0.1",
+    "package_format": 3,
+    "kind": "lyrics",
+    "description": "lrc-red.example",
+    "services": [
+      "LRC Red"
+    ],
+    "executable": {
+      "windows-x64": "lrc-red.exe",
+      "windows-arm64": "lrc-red.exe",
+      "linux-x64": "lrc-red",
+      "linux-arm64": "lrc-red",
+      "macos-arm64": "lrc-red",
+      "macos-x64": "lrc-red"
+    },
+    "args": [
+      "{file}"
+    ],
+    "status_url": "https://status.lrc-red.example/health"
+  },
+  {
+    "id": "lrclib",
+    "name": "LRCLIB",
+    "version": "1.0.1",
+    "package_format": 3,
+    "kind": "lyrics",
+    "description": "lrclib.example",
+    "services": [
+      "LRCLIB"
+    ],
+    "executable": {
+      "windows-x64": "lrclib.exe",
+      "windows-arm64": "lrclib.exe",
+      "linux-x64": "lrclib",
+      "linux-arm64": "lrclib",
+      "macos-arm64": "lrclib",
+      "macos-x64": "lrclib"
+    },
+    "args": [
+      "{file}"
+    ],
+    "options": [
+      {
+        "key": "lyrics-format",
+        "label": "Lyrics Format",
+        "default": "allow-plain",
+        "choices": [
+          {
+            "value": "allow-plain",
+            "label": "Synced or Plain Text"
+          },
+          {
+            "value": "synced-only",
+            "label": "Synced Only"
+          }
+        ],
+        "args": [
+          "--lyrics-format",
+          "{value}"
+        ]
+      }
+    ],
+    "status_url": "https://status.lrclib.example/health"
+  },
+  {
+    "id": "athena",
+    "name": "Athena",
+    "version": "1.0.3",
+    "package_format": 3,
+    "description": "athena.example",
+    "services": [
+      "Amazon Music",
+      "Qobuz",
+      "Tidal",
+      "Deezer"
+    ],
+    "hosts": [
+      "music.amazon.com",
+      "qobuz.com",
+      "tidal.com",
+      "deezer.com"
+    ],
+    "executable": {
+      "windows-x64": "athena.exe",
+      "linux-x64": "athena",
+      "linux-arm64": "athena",
+      "macos-arm64": "athena",
+      "macos-x64": "athena"
+    },
+    "args": [
+      "{url}",
+      "--output",
+      "{output}"
+    ],
+    "status": [
+      "--status"
+    ],
+    "env": {
+      "ATHENA_HOME": "{data}"
+    },
+    "browser": true,
+    "requires": [],
+    "audio_quality": "cd"
+  },
+  {
+    "id": "lyricsplus",
+    "name": "LyricsPlus",
+    "version": "1.0.1",
+    "package_format": 3,
+    "kind": "lyrics",
+    "description": "lyricsplus.example",
+    "services": [
+      "LyricsPlus"
+    ],
+    "executable": {
+      "windows-x64": "lyricsplus.exe",
+      "windows-arm64": "lyricsplus.exe",
+      "linux-x64": "lyricsplus",
+      "linux-arm64": "lyricsplus",
+      "macos-arm64": "lyricsplus",
+      "macos-x64": "lyricsplus"
+    },
+    "args": [
+      "{file}"
+    ],
+    "options": [
+      {
+        "key": "lyrics-format",
+        "label": "Lyrics Format",
+        "default": "allow-plain",
+        "choices": [
+          {
+            "value": "allow-plain",
+            "label": "Synced or Plain Text"
+          },
+          {
+            "value": "synced-only",
+            "label": "Synced Only"
+          }
+        ],
+        "args": [
+          "--lyrics-format",
+          "{value}"
+        ]
+      }
+    ],
+    "status_url": "https://status.lyricsplus.example/health",
+    "status_response": {
+      "type": "health"
+    }
+  },
+  {
+    "id": "poseidon",
+    "name": "Poseidon",
+    "version": "1.0.2",
+    "package_format": 3,
+    "kind": "downloader",
+    "description": "poseidon.example",
+    "services": [
+      "Tidal"
+    ],
+    "hosts": [
+      "audio-source.example"
+    ],
+    "executable": {
+      "windows-x64": "poseidon.exe",
+      "windows-arm64": "poseidon.exe",
+      "linux-x64": "poseidon",
+      "linux-arm64": "poseidon",
+      "macos-arm64": "poseidon",
+      "macos-x64": "poseidon"
+    },
+    "args": [
+      "{url}",
+      "--output",
+      "{output}"
+    ],
+    "browser": true,
+    "status_url": "https://status.poseidon.example/health",
+    "audio_quality": "cd"
+  },
+  {
+    "id": "musicbrainz",
+    "name": "MusicBrainz",
+    "version": "1.0.1",
+    "package_format": 3,
+    "kind": "metadata",
+    "description": "musicbrainz.example",
+    "services": [
+      "MusicBrainz"
+    ],
+    "executable": {
+      "windows-x64": "musicbrainz.exe",
+      "windows-arm64": "musicbrainz.exe",
+      "linux-x64": "musicbrainz",
+      "linux-arm64": "musicbrainz",
+      "macos-arm64": "musicbrainz",
+      "macos-x64": "musicbrainz"
+    },
+    "args": [
+      "{file}"
+    ],
+    "status_url": "https://status.musicbrainz.example/health",
+    "status_response": {
+      "type": "nonempty_array",
+      "field": "items"
+    }
+  },
+  {
+    "id": "musixmatch",
+    "name": "Musixmatch",
+    "version": "1.0.1",
+    "package_format": 3,
+    "kind": "lyrics",
+    "description": "musixmatch.example",
+    "services": [
+      "Musixmatch"
+    ],
+    "executable": {
+      "windows-x64": "musixmatch.exe",
+      "windows-arm64": "musixmatch.exe",
+      "linux-x64": "musixmatch",
+      "linux-arm64": "musixmatch",
+      "macos-arm64": "musixmatch",
+      "macos-x64": "musixmatch"
+    },
+    "args": [
+      "{file}"
+    ],
+    "status": [
+      "--status"
+    ],
+    "options": [
+      {
+        "key": "lyrics-format",
+        "label": "Lyrics Format",
+        "default": "allow-plain",
+        "choices": [
+          {
+            "value": "allow-plain",
+            "label": "Synced or Plain Text"
+          },
+          {
+            "value": "synced-only",
+            "label": "Synced Only"
+          }
+        ],
+        "args": [
+          "--lyrics-format",
+          "{value}"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "odesli",
+    "name": "Odesli",
+    "version": "1.0.2",
+    "package_format": 3,
+    "kind": "resolver",
+    "description": "odesli.example",
+    "services": [
+      "Spotify",
+      "Apple Music",
+      "YouTube Music",
+      "Tidal",
+      "Deezer",
+      "Amazon Music"
+    ],
+    "hosts": [
+      "open.spotify.com",
+      "spotify.link",
+      "music.apple.com",
+      "itunes.apple.com",
+      "geo.music.apple.com",
+      "youtube.com",
+      "youtu.be",
+      "audius.co",
+      "anghami.com",
+      "boomplay.com",
+      "audiomack.com",
+      "napster.com",
+      "tidal.com",
+      "deezer.com",
+      "deezer.page.link",
+      "music.amazon.com",
+      "resolver.example",
+      "resolver-alias.example",
+      "album-resolver.example"
+    ],
+    "executable": {
+      "windows-x64": "odesli.exe",
+      "linux-x64": "odesli",
+      "linux-arm64": "odesli",
+      "macos-arm64": "odesli",
+      "macos-x64": "odesli"
+    },
+    "args": [
+      "{url}"
+    ],
+    "requires": [],
+    "status_url": "https://status.odesli.example/health"
+  },
+  {
+    "id": "nereus",
+    "name": "Nereus",
+    "version": "1.0.2",
+    "package_format": 3,
+    "description": "nereus.example",
+    "services": [
+      "Tidal"
+    ],
+    "hosts": [
+      "tidal.com"
+    ],
+    "executable": {
+      "windows-x64": "nereus.exe",
+      "linux-x64": "nereus",
+      "linux-arm64": "nereus",
+      "macos-arm64": "nereus",
+      "macos-x64": "nereus"
+    },
+    "args": [
+      "{url}",
+      "--output",
+      "{output}"
+    ],
+    "options": [
+      {
+        "key": "quality",
+        "label": "Quality",
+        "default": "lossless",
+        "choices": [
+          {
+            "value": "lossless",
+            "label": "Lossless 16-bit",
+            "audio_quality": "cd"
+          },
+          {
+            "value": "hires",
+            "label": "Hi-Res 24-bit",
+            "audio_quality": "hires"
+          }
+        ],
+        "args": [
+          "--quality",
+          "{value}"
+        ]
+      },
+      {
+        "key": "fallback",
+        "label": "Hi-Res Fallback",
+        "default": "off",
+        "choices": [
+          {
+            "value": "off",
+            "label": "Off",
+            "allow_lower_quality": false
+          },
+          {
+            "value": "cd",
+            "label": "Allow CD FLAC",
+            "allow_lower_quality": true
+          }
+        ],
+        "args": [
+          "--fallback",
+          "{value}"
+        ]
+      }
+    ],
+    "requires": [
+      "ffmpeg"
+    ],
+    "status_url": "https://status.nereus.example/health"
+  },
+  {
+    "id": "qobuz-web",
+    "name": "Qobuz Web",
+    "version": "1.0.3",
+    "package_format": 3,
+    "kind": "metadata",
+    "description": "qobuz-web.example",
+    "services": [
+      "Qobuz"
+    ],
+    "executable": {
+      "windows-x64": "qobuz-web.exe",
+      "windows-arm64": "qobuz-web.exe",
+      "linux-x64": "qobuz-web",
+      "linux-arm64": "qobuz-web",
+      "macos-arm64": "qobuz-web",
+      "macos-x64": "qobuz-web"
+    },
+    "args": [
+      "{file}",
+      "--url",
+      "{url}"
+    ],
+    "catalog": true,
+    "writes_tags": true,
+    "hosts": [
+      "qobuz.com"
+    ],
+    "options": [
+      {
+        "key": "cover-size",
+        "label": "Cover Art Size",
+        "default": "1400",
+        "choices": [
+          {
+            "value": "600",
+            "label": "600 px"
+          },
+          {
+            "value": "1400",
+            "label": "1400 px"
+          }
+        ],
+        "args": [
+          "--cover-size",
+          "{value}"
+        ]
+      }
+    ],
+    "status_url": "https://status.qobuz-web.example/health"
+  },
+  {
+    "id": "spotify-web",
+    "name": "Spotify Web",
+    "version": "1.0.3",
+    "package_format": 3,
+    "kind": "metadata",
+    "description": "spotify-web.example",
+    "services": [
+      "Spotify"
+    ],
+    "executable": {
+      "windows-x64": "spotify-web.exe",
+      "windows-arm64": "spotify-web.exe",
+      "linux-x64": "spotify-web",
+      "linux-arm64": "spotify-web",
+      "macos-arm64": "spotify-web",
+      "macos-x64": "spotify-web"
+    },
+    "args": [
+      "{file}",
+      "--url",
+      "{url}"
+    ],
+    "catalog": true,
+    "writes_tags": true,
+    "status": [
+      "--status"
+    ],
+    "hosts": [
+      "open.spotify.com"
+    ],
+    "options": [
+      {
+        "key": "cover-size",
+        "label": "Cover Art Size",
+        "default": "1000",
+        "choices": [
+          {
+            "value": "300",
+            "label": "300 px"
+          },
+          {
+            "value": "640",
+            "label": "640 px"
+          },
+          {
+            "value": "1000",
+            "label": "~1000 px"
+          }
+        ],
+        "args": [
+          "--cover-size",
+          "{value}"
+        ]
+      }
+    ],
+    "status_url": "https://status.spotify-web.example/health"
+  },
+  {
+    "id": "squigly",
+    "name": "Squigly",
+    "version": "1.0.1",
+    "package_format": 3,
+    "kind": "resolver",
+    "description": "squigly.example",
+    "services": [
+      "Spotify",
+      "Apple Music",
+      "YouTube Music",
+      "Tidal",
+      "Deezer",
+      "Amazon Music"
+    ],
+    "hosts": [
+      "open.spotify.com",
+      "spotify.link",
+      "music.apple.com",
+      "itunes.apple.com",
+      "geo.music.apple.com",
+      "youtube.com",
+      "youtu.be",
+      "tidal.com",
+      "deezer.com",
+      "deezer.page.link",
+      "music.amazon.com",
+      "bandcamp.com",
+      "short-link.example"
+    ],
+    "executable": {
+      "windows-x64": "squigly.exe",
+      "linux-x64": "squigly",
+      "linux-arm64": "squigly",
+      "macos-arm64": "squigly",
+      "macos-x64": "squigly"
+    },
+    "args": [
+      "{url}"
+    ],
+    "requires": [],
+    "status_url": "https://status.squigly.example/health"
+  },
+  {
+    "id": "tidal-web",
+    "name": "Tidal Web",
+    "version": "1.0.3",
+    "package_format": 3,
+    "kind": "metadata",
+    "description": "tidal-web.example",
+    "services": [
+      "Tidal"
+    ],
+    "executable": {
+      "windows-x64": "tidal-web.exe",
+      "windows-arm64": "tidal-web.exe",
+      "linux-x64": "tidal-web",
+      "linux-arm64": "tidal-web",
+      "macos-arm64": "tidal-web",
+      "macos-x64": "tidal-web"
+    },
+    "args": [
+      "{file}",
+      "--url",
+      "{url}"
+    ],
+    "catalog": true,
+    "writes_tags": true,
+    "hosts": [
+      "tidal.com"
+    ],
+    "options": [
+      {
+        "key": "cover-size",
+        "label": "Cover Art Size",
+        "default": "1280",
+        "choices": [
+          {
+            "value": "320",
+            "label": "320 px"
+          },
+          {
+            "value": "640",
+            "label": "640 px"
+          },
+          {
+            "value": "1280",
+            "label": "1280 px"
+          }
+        ],
+        "args": [
+          "--cover-size",
+          "{value}"
+        ]
+      }
+    ],
+    "status_url": "https://status.tidal-web.example/health"
+  },
+  {
+    "id": "apple-web",
+    "name": "Apple Music Web",
+    "version": "1.0.1",
+    "package_format": 3,
+    "kind": "metadata",
+    "description": "apple-web.example",
+    "services": [
+      "Apple Music"
+    ],
+    "executable": {
+      "windows-x64": "apple-web.exe",
+      "windows-arm64": "apple-web.exe",
+      "linux-x64": "apple-web",
+      "linux-arm64": "apple-web",
+      "macos-arm64": "apple-web",
+      "macos-x64": "apple-web"
+    },
+    "args": [
+      "{file}"
+    ],
+    "options": [
+      {
+        "key": "country",
+        "label": "Catalog Country",
+        "default": "us",
+        "choices": [
+          { "value": "br", "label": "Brazil" },
+          { "value": "fr", "label": "France" },
+          { "value": "jp", "label": "Japan" },
+          { "value": "gb", "label": "United Kingdom" },
+          { "value": "us", "label": "United States" }
+        ],
+        "args": ["--country", "{value}"]
+      }
+    ],
+    "catalog": true,
+    "catalog_only": true,
+    "hosts": [
+      "music.apple.com",
+      "itunes.apple.com"
+    ]
+  },
+  {
+    "id": "ytmusic-web",
+    "name": "YouTube Music Web",
+    "version": "1.0.1",
+    "package_format": 3,
+    "kind": "metadata",
+    "description": "ytmusic-web.example",
+    "services": [
+      "YouTube Music"
+    ],
+    "executable": {
+      "windows-x64": "ytmusic-web.exe",
+      "windows-arm64": "ytmusic-web.exe",
+      "linux-x64": "ytmusic-web",
+      "linux-arm64": "ytmusic-web",
+      "macos-arm64": "ytmusic-web",
+      "macos-x64": "ytmusic-web"
+    },
+    "args": [
+      "{file}"
+    ],
+    "catalog": true,
+    "catalog_only": true,
+    "hosts": [
+      "music.youtube.com"
+    ]
+  },
+  {
+    "id": "hades",
+    "name": "Hades",
+    "version": "1.0.5",
+    "package_format": 3,
+    "audio_quality": "cd",
+    "description": "hades.example",
+    "services": [
+      "Deezer"
+    ],
+    "hosts": [
+      "deezer.com",
+      "deezer.page.link"
+    ],
+    "executable": {
+      "windows-x64": "hades.exe",
+      "linux-x64": "hades",
+      "linux-arm64": "hades",
+      "macos-arm64": "hades",
+      "macos-x64": "hades"
+    },
+    "args": [
+      "{url}",
+      "--output",
+      "{output}"
+    ],
+    "requires": [],
+    "env": {}
+  },
+  {
+    "id": "ares",
+    "name": "Ares",
+    "version": "1.0.5",
+    "package_format": 3,
+    "audio_quality": "cd",
+    "description": "ares.example",
+    "services": [
+      "Deezer"
+    ],
+    "hosts": [
+      "deezer.com",
+      "deezer.page.link"
+    ],
+    "executable": {
+      "windows-x64": "ares.exe",
+      "linux-x64": "ares",
+      "linux-arm64": "ares",
+      "macos-arm64": "ares",
+      "macos-x64": "ares"
+    },
+    "args": [
+      "{url}",
+      "--output",
+      "{output}"
+    ],
+    "requires": [],
+    "env": {}
+  },
+  {
+    "id": "artemis",
+    "name": "Artemis",
+    "version": "1.0.6",
+    "package_format": 3,
+    "description": "artemis.example",
+    "services": [
+      "Qobuz"
+    ],
+    "hosts": [
+      "qobuz.com"
+    ],
+    "executable": {
+      "windows-x64": "artemis.exe",
+      "linux-x64": "artemis",
+      "linux-arm64": "artemis",
+      "macos-arm64": "artemis",
+      "macos-x64": "artemis"
+    },
+    "args": [
+      "{url}",
+      "--output",
+      "{output}"
+    ],
+    "options": [
+      {
+        "key": "quality",
+        "label": "FLAC Quality",
+        "default": "cd",
+        "choices": [
+          {
+            "value": "cd",
+            "label": "CD 16-bit",
+            "audio_quality": "cd"
+          },
+          {
+            "value": "hires",
+            "label": "Hi-Res",
+            "audio_quality": "hires"
+          }
+        ],
+        "args": [
+          "--quality",
+          "{value}"
+        ]
+      }
+    ],
+    "requires": [],
+    "env": {}
+  },
+  {
+    "id": "demeter",
+    "name": "Demeter",
+    "version": "1.0.0",
+    "package_format": 3,
+    "kind": "downloader",
+    "description": "demeter.example",
+    "services": ["Qobuz"],
+    "hosts": ["qobuz.com"],
+    "status_url": "https://status.demeter.example/health",
+    "speed_limit": true,
+    "executable": {
+      "windows-x64": "demeter.exe",
+      "linux-x64": "demeter",
+      "linux-arm64": "demeter",
+      "macos-arm64": "demeter",
+      "macos-x64": "demeter"
+    },
+    "args": ["{url}", "--output", "{output}"],
+    "options": [
+      {
+        "key": "quality",
+        "label": "FLAC Quality",
+        "default": "best",
+        "choices": [
+          { "value": "best", "label": "Best Available", "audio_quality": "best" },
+          { "value": "cd", "label": "CD 16-bit", "audio_quality": "cd" },
+          { "value": "hires", "label": "Hi-Res 24-bit", "audio_quality": "hires" }
+        ],
+        "args": ["--quality", "{value}"]
+      }
+    ]
+  },
+  {
+    "id": "triton",
+    "name": "Triton",
+    "version": "1.0.6",
+    "status": ["--status"],
+    "package_format": 3,
+    "audio_quality": "cd",
+    "description": "triton.example",
+    "services": [
+      "Tidal"
+    ],
+    "hosts": [
+      "tidal.com"
+    ],
+    "executable": {
+      "windows-x64": "triton.exe",
+      "linux-x64": "triton",
+      "linux-arm64": "triton",
+      "macos-arm64": "triton",
+      "macos-x64": "triton"
+    },
+    "args": [
+      "{url}",
+      "--output",
+      "{output}"
+    ],
+    "requires": [
+      "ffmpeg"
+    ],
+    "env": {}
+  },
+  {
+    "id": "hera",
+    "name": "Hera",
+    "version": "1.0.5",
+    "package_format": 3,
+    "quality_by_service": {
+      "Amazon Music": "best"
+    },
+    "description": "hera.example",
+    "services": [
+      "Qobuz",
+      "Tidal",
+      "Deezer",
+      "Amazon Music"
+    ],
+    "hosts": [
+      "qobuz.com",
+      "tidal.com",
+      "deezer.com",
+      "music.amazon.com",
+      "music.amazon.co.uk",
+      "music.amazon.de",
+      "music.amazon.co.jp"
+    ],
+    "executable": {
+      "windows-x64": "hera.exe",
+      "linux-x64": "hera",
+      "linux-arm64": "hera",
+      "macos-arm64": "hera",
+      "macos-x64": "hera"
+    },
+    "args": [
+      "{url}",
+      "--output",
+      "{output}"
+    ],
+    "status": [
+      "--status"
+    ],
+    "options": [
+      {
+        "key": "quality",
+        "label": "FLAC Quality",
+        "default": "cd",
+        "choices": [
+          {
+            "value": "cd",
+            "label": "CD 16-bit",
+            "audio_quality": "cd"
+          },
+          {
+            "value": "hires",
+            "label": "Hi-Res",
+            "audio_quality": "hires"
+          }
+        ],
+        "args": [
+          "--quality",
+          "{value}"
+        ]
+      }
+    ],
+    "env": {
+      "HERA_HOME": "{data}"
+    },
+    "browser": true,
+    "requires": [
+      "ffmpeg"
+    ]
+  }
+]
