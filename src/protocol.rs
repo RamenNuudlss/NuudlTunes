@@ -55,7 +55,7 @@ pub(crate) fn https_url(value: &str) -> Option<String> {
         .then(|| value.trim().to_owned())
 }
 
-/// `None` for ordinary log lines and for events Flacora doesn't know.
+/// `None` for ordinary log lines and for events NuudlTunes doesn't know.
 pub fn parse(line: &str) -> Option<Event> {
     let json: Value = serde_json::from_str(line.strip_prefix(PREFIX)?).ok()?;
     let text = |key: &str| json[key].as_str().unwrap_or("").trim().to_owned();

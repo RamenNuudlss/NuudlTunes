@@ -15,13 +15,12 @@ use std::time::{Duration, Instant};
 
 const PLOT: &str = "Audio Level in dBFS by Frequency and Time";
 
-/// The page named in the title bar, after the app's own name.
+/// The page marked as open in the top bar.
 fn page_title(harness: &Harness<App>) -> String {
-    let labels = harness.all(Role::Label);
-    let names: Vec<&str> = labels.iter().filter(|label| label.rect().y < TOP_BAR).filter_map(|label| label.name()).collect();
-    assert_eq!(names.len(), 2, "{names:?}");
-    assert_eq!(names[0], "Flacora");
-    names[1].to_owned()
+    let links = harness.all(Role::Link);
+    let open: Vec<&str> = links.iter().filter(|link| link.rect().y < TOP_BAR && link.node.aria_current().is_some()).filter_map(|link| link.name()).collect();
+    assert_eq!(open.len(), 1, "{open:?}");
+    open[0].to_owned()
 }
 
 /// The Dismiss button of the notice that says `text`.
@@ -101,10 +100,10 @@ fn closest(harness: &Harness<App>, rect: Rect, color: Color) -> i32 {
     spots.map(|spot| apart(color_at(harness, spot), channels(color))).min().unwrap()
 }
 
-/// The window around the islands.
+/// The edge of the window.
 const FRAME: (f32, f32) = (2.0, 300.0);
-/// The sidebar between its pages and its links.
-const ISLAND: (f32, f32) = (100.0, 380.0);
+/// The page beside its content.
+const ISLAND: (f32, f32) = (12.0, 380.0);
 
 fn every_look() -> impl Iterator<Item = (ThemePreset, Theme)> {
     ThemePreset::ALL.into_iter().flat_map(|preset| [(preset, Theme::Light), (preset, Theme::Dark)])
@@ -122,10 +121,10 @@ fn set_look(harness: &mut Harness<App>, (preset, theme): (ThemePreset, Theme)) -
 }
 
 #[test]
-fn the_sidebar_shows_each_page_with_its_content() {
+fn the_top_bar_shows_each_page_with_its_content() {
     let mut harness = harness(fixtures::home);
     let pages = [
-        ("nav-catalog", Page::Catalog, "Catalog", "catalog-install"),
+        ("nav-catalog", Page::Catalog, "Browse", "catalog-install"),
         ("nav-library", Page::Library, "Library", "play-entry-0"),
         ("nav-extensions", Page::Extensions, "Extensions", "install-extension"),
         ("nav-verifier", Page::FlacChecker, "Verifier", "flac-browse"),
@@ -145,8 +144,8 @@ fn the_sidebar_shows_each_page_with_its_content() {
         let current: Vec<_> = links.iter().filter(|link| link.node.aria_current().is_some()).filter_map(|link| link.name()).collect();
         assert_eq!(current, [title]);
     }
-    let tops = ["nav-downloads", "nav-catalog", "nav-library", "nav-extensions", "nav-verifier", "nav-settings"].map(|key| key_rect(&mut harness, key).y);
-    assert!(tops.is_sorted(), "{tops:?}");
+    let places = ["nav-catalog", "nav-library", "nav-artists", "nav-downloads", "nav-extensions", "nav-verifier", "nav-settings"].map(|key| key_rect(&mut harness, key).x);
+    assert!(places.is_sorted(), "{places:?}");
 }
 
 #[test]
@@ -157,10 +156,10 @@ fn pages_show_their_name_without_a_description() {
     });
     for (key, title, description) in [
         ("nav-downloads", "Downloads", "Paste links from your music services."),
-        ("nav-catalog", "Catalog", "Browse music services and choose tracks"),
+        ("nav-catalog", "Browse", "Browse music services and choose tracks"),
         ("nav-library", "Library", "2 Downloads"),
         ("nav-verifier", "Verifier", "Check FLAC integrity"),
-        ("nav-settings", "Settings", "Where downloads go, how Flacora looks"),
+        ("nav-settings", "Settings", "Where downloads go, how NuudlTunes looks"),
     ] {
         click_key(&mut harness, key);
         assert_eq!(page_title(&harness), title);
@@ -184,40 +183,17 @@ fn pages_show_their_name_without_a_description() {
 }
 
 #[test]
-fn the_sidebar_counts_installed_extensions_after_loading() {
-    let count = |harness: &Harness<App>| {
-        let link = harness.get(Role::Link, "Extensions");
+fn the_top_bar_counts_tracks_and_running_downloads() {
+    let count = |harness: &Harness<App>, name: &str| {
+        let link = harness.get(Role::Link, name);
         link.node.description().filter(|text| text.parse::<usize>().is_ok()).map(str::to_owned)
     };
-    assert_eq!(count(&harness(fixtures::loading)), None, "nothing is counted before extensions load");
-
-    let mut harness = harness(fixtures::fresh);
-    click_key(&mut harness, "nav-extensions");
-    assert_eq!(count(&harness).as_deref(), Some("0"));
-    assert!(has_key(&mut harness, "drop-zone"));
-
-    apply(&mut harness, Msg::Imported("odesli.fext".into(), Ok(Box::new(fixtures::installed("odesli")))));
-    assert_eq!(count(&harness).as_deref(), Some("1"));
-    assert!(harness.find(Role::Label, "1 Installed Extension").is_some() && shows(&harness, "Odesli"));
-    // The count is drawn at the end of its row, not only described.
-    let row = key_rect(&mut harness, "nav-extensions");
-    let end = Rect::new(row.x + row.w - 30.0, row.y + 4.0, 26.0, row.h - 8.0);
-    let drawn = |harness: &Harness<App>| harness.snapshot().pixels.clone();
-    let before = drawn(&harness);
-    apply(&mut harness, Msg::Imported("zeus.fext".into(), Ok(Box::new(fixtures::installed("zeus")))));
-    assert_eq!(count(&harness).as_deref(), Some("2"));
-    let (after, width) = (drawn(&harness), harness.snapshot().width as usize);
-    let changed = (end.y as usize..(end.y + end.h) as usize).any(|y| {
-        let line = y * width + end.x as usize..y * width + (end.x + end.w) as usize;
-        before[line.clone()] != after[line]
-    });
-    assert!(changed, "the badge shows the new count");
-
-    for (id, left) in [("zeus", "1"), ("odesli", "0")] {
-        apply(&mut harness, Msg::Removed(id.into(), Ok(())));
-        assert_eq!(count(&harness).as_deref(), Some(left));
-    }
-    assert!(has_key(&mut harness, "drop-zone"));
+    let mut harness = harness(fixtures::queue);
+    assert_eq!((count(&harness, "Library").as_deref(), count(&harness, "Downloads").as_deref()), (Some("4"), Some("3")));
+    harness.app.history.clear();
+    harness.app.jobs.clear();
+    harness.frame();
+    assert_eq!((count(&harness, "Library"), count(&harness, "Downloads")), (None, None), "nothing is not counted");
 }
 
 /// A queue, a library, extensions of every kind and a Catalog that can search.
@@ -277,53 +253,33 @@ fn the_end_of_a_long_page_is_reached_in_the_smallest_window() {
 }
 
 #[test]
-fn the_sidebar_links_open_support_and_project_pages() {
-    let mut harness = harness_at(fixtures::home, MIN_WINDOW);
-    assert!(!has_key(&mut harness, "sidebar-update"));
-    let rect = |harness: &mut Harness<App>, key: &str| key_rect(harness, key);
-    let (coffee, settings) = (rect(&mut harness, "buy-me-a-coffee"), rect(&mut harness, "nav-settings"));
-    assert_eq!((coffee.x, coffee.w, coffee.h), (settings.x, settings.w, settings.h));
-    let heading = text_rect(&harness, "Other Projects");
-    assert!(settings.y + settings.h < coffee.y && coffee.y + coffee.h <= heading.y);
-    let (first, second) = (rect(&mut harness, "spotbye-status"), rect(&mut harness, "stream-hoarder-status"));
-    assert_eq!((first.x, first.w), (second.x, second.w));
-    assert!(heading.y + heading.h <= rect(&mut harness, "spotbye-site").y);
-    assert!(second.y + second.h < MIN_WINDOW.1 - STATUS_BAR, "the last link is above the status bar");
-    assert_eq!(harness.all(Role::Button).iter().filter(|button| button.name() == Some("Status")).count(), 2);
+fn about_credits_flacora_and_links_to_it() {
+    let mut harness = harness_at(fixtures::settings, MIN_WINDOW);
+    click_key(&mut harness, "settings-nav-about");
+    assert!(shows(&harness, "Based on Flacora") && shows(&harness, "reskinned Flacora with quality-of-life improvements"));
     opened();
     for (key, url) in [
-        ("buy-me-a-coffee", "https://afkarxyz.gumroad.com/coffee"),
-        ("spotbye-site", "https://spotbye.vip/"),
-        ("spotbye-status", "https://status.spotbye.vip/"),
-        ("stream-hoarder-site", "https://streamhoarder.app/"),
-        ("stream-hoarder-status", "https://status.streamhoarder.app/"),
+        ("open-flacora", "https://github.com/spotbye/Flacora"),
+        ("support-flacora", "https://afkarxyz.gumroad.com/coffee"),
+        ("open-source", "https://github.com/RamenNuudlss/NuudlTunes"),
     ] {
         click_key(&mut harness, key);
         assert_eq!(opened(), [url], "{key}");
-        assert_eq!(harness.app.page, Page::Downloads);
     }
 }
 
 #[test]
-fn an_update_is_offered_above_the_sidebar_links_until_it_is_installed() {
+fn an_update_is_offered_in_the_status_bar_until_it_is_installed() {
     let mut harness = harness(|s| {
         fixtures::settings_update_available(s);
         s.page = Page::Downloads;
     });
-    let (badge, coffee) = (key_rect(&mut harness, "sidebar-update"), key_rect(&mut harness, "buy-me-a-coffee"));
-    assert!(badge.y + badge.h <= coffee.y);
     let version = harness.app.available_update.as_ref().unwrap().version.to_string();
-    assert!(shows(&harness, "Update Available"));
     assert!(harness.find(Role::Button, &format!("v{version} Available")).is_some(), "the status bar names the version");
-    opened();
-    for key in ["sidebar-update", "status-update"] {
-        click_key(&mut harness, key);
-        assert_eq!(opened(), [format!("https://github.com/spotbye/Flacora/releases/tag/v{version}")], "{key}");
-        assert_eq!(harness.app.page, Page::Downloads);
-    }
+    click_key(&mut harness, "status-update");
+    assert!(harness.app.updater.popup && harness.app.page == Page::Downloads);
     apply(&mut harness, Msg::UpdateChecked(None));
-    assert!(!has_key(&mut harness, "sidebar-update") && !has_key(&mut harness, "status-update"));
-    assert!(!shows(&harness, "Update Available"));
+    assert!(!harness.app.updater.popup && !has_key(&mut harness, "status-update"));
 }
 
 #[test]
@@ -389,7 +345,7 @@ fn the_details_of_a_failed_check_are_as_narrow_as_a_question() {
 fn notices_wear_the_colour_of_their_kind_and_expire_on_their_own() {
     for theme in [Theme::Dark, Theme::Light] {
         let mut harness = harness(fixtures::notifications);
-        let colors = set_look(&mut harness, (ThemePreset::Neutral, theme));
+        let colors = set_look(&mut harness, (ThemePreset::BlackGarlic, theme));
         for (text, own, other) in [(INSTALLED, colors.success, colors.error), (BROKEN, colors.error, colors.success)] {
             let message = text_rect(&harness, text);
             let icon = Rect::new(message.x - 26.0, message.y, 16.0, message.h);
@@ -681,7 +637,11 @@ fn every_page_has_a_shortcut() {
     ] {
         harness.shortcut(Shortcut::command(digit));
         assert_eq!(harness.app.page, page);
-        assert_eq!(page_title(&harness), if page == Page::FlacChecker { "Verifier".to_owned() } else { format!("{page:?}") });
+        assert_eq!(page_title(&harness), match page {
+            Page::FlacChecker => "Verifier".to_owned(),
+            Page::Catalog => "Browse".to_owned(),
+            page => format!("{page:?}"),
+        });
     }
     harness.shortcut(Shortcut::command('l'));
     assert_eq!(harness.app.page, Page::Downloads);
@@ -772,31 +732,53 @@ fn a_theme_applies_at_once_to_every_page() {
         assert_eq!((harness.app.settings.theme_preset, harness.app.settings.theme), (preset, Theme::System));
         let colors = Palette::new(preset, true);
         assert!(near(&harness, FRAME, colors.frame) && near(&harness, ISLAND, colors.card), "{preset:?}");
-        // The chosen card alone has an accent edge.
+        // The chosen card alone has a strong edge.
         for card in ThemePreset::ALL {
             let rect = key_rect(&mut harness, &format!("theme-preset-{}", card.key()));
-            assert_eq!(near(&harness, (rect.x + 1.0, rect.y + rect.h / 2.0), colors.accent), card == preset, "{card:?} while {preset:?} is chosen");
+            assert_eq!(near(&harness, (rect.x + 1.0, rect.y + 48.0), colors.text), card == preset, "{card:?} while {preset:?} is chosen");
         }
     }
-    click_key(&mut harness, "theme-preset-matcha");
+    click_key(&mut harness, "theme-preset-nori");
     click_key(&mut harness, "theme/segment1");
-    assert_eq!((harness.app.settings.theme_preset, harness.app.settings.theme), (ThemePreset::Matcha, Theme::Light));
-    let colors = Palette::new(ThemePreset::Matcha, false);
+    assert_eq!((harness.app.settings.theme_preset, harness.app.settings.theme), (ThemePreset::Nori, Theme::Light));
+    let colors = Palette::new(ThemePreset::Nori, false);
     assert!(near(&harness, FRAME, colors.frame));
     click_key(&mut harness, "nav-downloads");
     let row = (254.0, key_center(&mut harness, "cancel-1").1);
     assert!(near(&harness, row, colors.group), "the queue follows: {:?}", color_at(&harness, row));
 }
 
+/// How readable one colour is on another, from 1 to 21, as WCAG counts it.
+fn contrast(a: Color, b: Color) -> f32 {
+    let light = |color: Color| {
+        let part = |v: f32| if v <= 0.040_45 { v / 12.92 } else { ((v + 0.055) / 1.055).powf(2.4) };
+        0.2126 * part(color.r) + 0.7152 * part(color.g) + 0.0722 * part(color.b)
+    };
+    let (a, b) = (light(a), light(b));
+    (a.max(b) + 0.05) / (a.min(b) + 0.05)
+}
+
 #[test]
-fn rows_pages_and_the_window_stand_apart_in_every_theme() {
+fn every_style_is_one_flat_colour_with_readable_text() {
     let mut harness = harness(fixtures::choose);
-    let row = (254.0, key_center(&mut harness, "cancel-1").1);
+    let row = (34.0, key_center(&mut harness, "cancel-1").1);
     for look in every_look() {
-        set_look(&mut harness, look);
+        let colors = set_look(&mut harness, look);
         let [frame, island, group] = [FRAME, ISLAND, row].map(|at| color_at(&harness, at));
-        for (what, a, b) in [("the page and the window", island, frame), ("a job and the page", group, island), ("a job and the window", group, frame)] {
-            assert!(apart(a, b) >= 4, "{look:?}: {what} are {a:?} and {b:?}");
+        assert!(apart(frame, island) <= 1 && apart(island, group) <= 1, "{look:?}: {frame:?} {island:?} {group:?}");
+        for (what, ink, paper, least) in [
+            ("text", colors.text, colors.card, 7.0),
+            ("text in dialogs", colors.text, colors.popup, 7.0),
+            ("muted text", colors.text_muted, colors.card, 4.5),
+            ("dim text", colors.text_dim, colors.card, 3.0),
+            ("the accent", colors.accent, colors.card, 4.5),
+            ("buttons", colors.on_accent, colors.accent_fill, 4.5),
+            ("errors", colors.error, colors.card, 4.5),
+            ("warnings", colors.warning, colors.card, 4.5),
+            ("successes", colors.success, colors.card, 4.5),
+        ] {
+            let found = contrast(ink, paper);
+            assert!(found >= least, "{look:?}: {what} has a contrast of {found:.2}, not {least}");
         }
     }
 }
@@ -862,7 +844,7 @@ fn pickers_name_their_service_and_choice() {
 #[test]
 fn pickers_filters_and_cards_are_large_enough_to_press() {
     for (scene, prefixes) in [
-        (fixtures::settings_matcha as fn(&mut App), &["theme-preset-", "theme/"][..]),
+        (fixtures::settings_nori as fn(&mut App), &["theme-preset-", "theme/"][..]),
         (fixtures::settings_default_dropdown, &["default-"]),
         (fixtures::catalog_feed, &["catalog-feed-item-", "catalog-provider-"]),
         (fixtures::library, &["library-filters/", "library-sort/", "play-entry-"]),
@@ -894,21 +876,21 @@ fn cards_and_tabs_say_their_name_and_choice_and_take_the_keyboard() {
     click_key(&mut feed, "catalog-feed-item-0-0");
     assert_eq!(on(&feed, "Golden"), Some(true), "a chosen track of the feed");
 
-    let mut harness = harness(fixtures::settings_matcha);
-    assert_eq!((on(&harness, "Matcha"), on(&harness, "Stone")), (Some(true), Some(false)));
+    let mut harness = harness(fixtures::settings_nori);
+    assert_eq!((on(&harness, "Nori"), on(&harness, "Narutomaki")), (Some(true), Some(false)));
     assert!(on(&harness, "Color Mode").is_some() && on(&harness, "Dark").is_some(), "the colour modes and their group");
-    // Stone follows Matcha: an arrow key moves there in a group of radio buttons.
+    // Narutomaki follows Nori: an arrow key moves there in a group of radio buttons.
     let mut arrow = true;
     for _ in 0..60 {
         match harness.focused().and_then(|widget| widget.name().map(str::to_owned)).as_deref() {
-            Some("Stone") => break,
-            Some("Matcha") if std::mem::take(&mut arrow) => harness.key(Key::Right),
+            Some("Narutomaki") => break,
+            Some("Nori") if std::mem::take(&mut arrow) => harness.key(Key::Right),
             _ => harness.key(Key::Tab),
         };
     }
     harness.key(Key::Space);
-    assert_eq!(harness.app.settings.theme_preset, ThemePreset::Stone, "chosen with the keyboard");
-    assert_eq!(on(&harness, "Stone"), Some(true));
+    assert_eq!(harness.app.settings.theme_preset, ThemePreset::Narutomaki, "chosen with the keyboard");
+    assert_eq!(on(&harness, "Narutomaki"), Some(true));
 }
 
 #[test]

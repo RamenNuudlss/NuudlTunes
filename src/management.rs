@@ -134,7 +134,7 @@ impl App {
     pub fn export_extensions(&mut self, tx: &mut Tx) {
         let options = FileDialogOptions {
             title: "Back Up Extension Settings".into(),
-            file_name: Some("flacora-extensions.json".into()),
+            file_name: Some("nuudltunes-extensions.json".into()),
             ..Default::default()
         }
         .filter("JSON", &["json"]);

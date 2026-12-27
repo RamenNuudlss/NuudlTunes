@@ -1195,47 +1195,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "1c66915cc5391097de7a2b0b972e8505aa33c0df401fd3a6811dbdb32881ba48"
 
 [[package]]
-name = "flacora"
-version = "1.1.0"
-dependencies = [
- "aes-gcm",
- "block2 0.6.2",
- "chrono",
- "cpui",
- "cpui-test",
- "ebur128",
- "flate2",
- "fs2",
- "httpdate",
- "image",
- "libc",
- "md-5",
- "metaflac",
- "notify-rust",
- "objc2 0.6.5",
- "open",
- "reqwest",
- "resvg",
- "rodio",
- "roxmltree 0.21.2",
- "rusqlite",
- "rustfft",
- "rusty_flac",
- "semver",
- "serde",
- "serde_json",
- "sha2",
- "symphonia-bundle-flac 0.6.1",
- "symphonia-core 0.6.1",
- "tar",
- "tempfile",
- "unicode-normalization",
- "windows-sys 0.59.0",
- "winresource",
- "zip",
-]
-
-[[package]]
 name = "flate2"
 version = "1.1.11"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2298,6 +2257,47 @@ dependencies = [
  "proc-macro2",
  "quote",
  "syn 2.0.119",
+]
+
+[[package]]
+name = "nuudltunes"
+version = "1.0.0"
+dependencies = [
+ "aes-gcm",
+ "block2 0.6.2",
+ "chrono",
+ "cpui",
+ "cpui-test",
+ "ebur128",
+ "flate2",
+ "fs2",
+ "httpdate",
+ "image",
+ "libc",
+ "md-5",
+ "metaflac",
+ "notify-rust",
+ "objc2 0.6.5",
+ "open",
+ "reqwest",
+ "resvg",
+ "rodio",
+ "roxmltree 0.21.2",
+ "rusqlite",
+ "rustfft",
+ "rusty_flac",
+ "semver",
+ "serde",
+ "serde_json",
+ "sha2",
+ "symphonia-bundle-flac 0.6.1",
+ "symphonia-core 0.6.1",
+ "tar",
+ "tempfile",
+ "unicode-normalization",
+ "windows-sys 0.59.0",
+ "winresource",
+ "zip",
 ]
 
 [[package]]

@@ -1,4 +1,4 @@
-//! Build and package the standalone Flacora GUI.
+//! Build and package the standalone NuudlTunes GUI.
 
 use std::collections::BTreeMap;
 use std::env;
@@ -206,7 +206,7 @@ fn release_environment(root: &Path, triple: &str) -> (Vec<(String, String)>, Vec
     } else if let Some(cargo_home) = env::var_os("CARGO_HOME").map(PathBuf::from) {
         mappings.push((cargo_home, "/build/cargo"));
     }
-    mappings.push((root.to_path_buf(), "/build/flacora"));
+    mappings.push((root.to_path_buf(), "/build/nuudltunes"));
 
     for (path, replacement) in mappings {
         for prefix in path_prefixes(&path) {
@@ -272,15 +272,15 @@ fn info_plist(version: &str, min_macos: &str) -> String {
 <plist version="1.0">
 <dict>
 	<key>CFBundleDisplayName</key>
-	<string>Flacora</string>
+	<string>NuudlTunes</string>
 	<key>CFBundleExecutable</key>
-	<string>Flacora</string>
+	<string>NuudlTunes</string>
 	<key>CFBundleIconFile</key>
-	<string>Flacora.icns</string>
+	<string>NuudlTunes.icns</string>
 	<key>CFBundleIdentifier</key>
-	<string>app.flacora.desktop</string>
+	<string>app.nuudltunes.desktop</string>
 	<key>CFBundleName</key>
-	<string>Flacora</string>
+	<string>NuudlTunes</string>
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
@@ -321,7 +321,8 @@ fn package_gui<R: Runner>(
     version: &str,
     runner: &mut R,
 ) -> Result<PathBuf, String> {
-    let name = format!("Flacora-{version}-{platform}");
+    // Without the version, so links to the latest release and shortcuts to the app stay the same.
+    let name = format!("NuudlTunes-{platform}");
     let destination = if platform.starts_with("windows-") {
         let dest = output.join(format!("{name}.exe"));
         fs::copy(binary, &dest)
@@ -331,20 +332,20 @@ fn package_gui<R: Runner>(
         let dest = output.join(format!("{name}.AppImage"));
         let tool = env::var("APPIMAGETOOL").unwrap_or_else(|_| "appimagetool".to_string());
         let temporary = tempfile::tempdir().map_err(|err| format!("Temp dir error: {err}"))?;
-        let appdir = temporary.path().join("Flacora.AppDir");
+        let appdir = temporary.path().join("NuudlTunes.AppDir");
         let bin_dir = appdir.join("usr/bin");
         fs::create_dir_all(&bin_dir).map_err(|err| format!("mkdir failed: {err}"))?;
-        let app_bin = bin_dir.join("flacora");
+        let app_bin = bin_dir.join("nuudltunes");
         fs::copy(binary, &app_bin).map_err(|err| format!("Failed to copy binary: {err}"))?;
         set_executable(&app_bin)?;
-        let desktop = fs::read_to_string(assets.join("flacora.desktop"))
-            .map_err(|err| format!("Failed to read flacora.desktop: {err}"))?
+        let desktop = fs::read_to_string(assets.join("nuudltunes.desktop"))
+            .map_err(|err| format!("Failed to read nuudltunes.desktop: {err}"))?
             .replace("\r\n", "\n");
-        fs::write(appdir.join("flacora.desktop"), desktop)
-            .map_err(|err| format!("Failed to write flacora.desktop: {err}"))?;
-        fs::copy(assets.join("appicon.png"), appdir.join("flacora.png"))
+        fs::write(appdir.join("nuudltunes.desktop"), desktop)
+            .map_err(|err| format!("Failed to write nuudltunes.desktop: {err}"))?;
+        fs::copy(assets.join("appicon.png"), appdir.join("nuudltunes.png"))
             .map_err(|err| format!("Failed to copy appicon.png: {err}"))?;
-        runner.symlink(Path::new("usr/bin/flacora"), &appdir.join("AppRun"))?;
+        runner.symlink(Path::new("usr/bin/nuudltunes"), &appdir.join("AppRun"))?;
 
         let arch = if platform == "linux-arm64" {
             "aarch64"
@@ -358,7 +359,7 @@ fn package_gui<R: Runner>(
             args.push(OsString::from("--runtime-file"));
             args.push(OsString::from(runtime_file));
         }
-        let pending = temporary.path().join("Flacora.AppImage");
+        let pending = temporary.path().join("NuudlTunes.AppImage");
         args.push(appdir.into_os_string());
         args.push(pending.clone().into_os_string());
         let overrides = vec![
@@ -374,17 +375,17 @@ fn package_gui<R: Runner>(
         let dest = output.join(format!("{name}.dmg"));
         let temporary = tempfile::tempdir().map_err(|err| format!("Temp dir error: {err}"))?;
         let staging = temporary.path().join("dmg");
-        let app = staging.join("Flacora.app");
+        let app = staging.join("NuudlTunes.app");
         let contents = app.join("Contents");
         let macos_dir = contents.join("MacOS");
         let resources_dir = contents.join("Resources");
         fs::create_dir_all(&macos_dir).map_err(|err| format!("mkdir failed: {err}"))?;
         fs::create_dir_all(&resources_dir).map_err(|err| format!("mkdir failed: {err}"))?;
-        let app_bin = macos_dir.join("Flacora");
+        let app_bin = macos_dir.join("NuudlTunes");
         fs::copy(binary, &app_bin).map_err(|err| format!("Failed to copy binary: {err}"))?;
         set_executable(&app_bin)?;
 
-        let iconset = temporary.path().join("Flacora.iconset");
+        let iconset = temporary.path().join("NuudlTunes.iconset");
         fs::create_dir_all(&iconset).map_err(|err| format!("mkdir iconset failed: {err}"))?;
         let icon_src = assets.join("appicon.png");
         for size in [16u32, 32, 128, 256, 512] {
@@ -403,7 +404,7 @@ fn package_gui<R: Runner>(
                 runner.run("sips", &args, assets, &[], &[])?;
             }
         }
-        let icns_path = resources_dir.join("Flacora.icns");
+        let icns_path = resources_dir.join("NuudlTunes.icns");
         let iconutil_args = vec![
             OsString::from("-c"),
             OsString::from("icns"),
@@ -428,7 +429,7 @@ fn package_gui<R: Runner>(
         let hdiutil_args = vec![
             OsString::from("create"),
             OsString::from("-volname"),
-            OsString::from("Flacora"),
+            OsString::from("NuudlTunes"),
             OsString::from("-srcfolder"),
             staging.into_os_string(),
             OsString::from("-ov"),
@@ -497,7 +498,7 @@ fn run_main() -> Result<(), String> {
             OsString::from("--release"),
             OsString::from("--locked"),
             OsString::from("-p"),
-            OsString::from("flacora"),
+            OsString::from("nuudltunes"),
             OsString::from("--target"),
             OsString::from(&triple),
             OsString::from("--target-dir"),
@@ -514,9 +515,9 @@ fn run_main() -> Result<(), String> {
         .map_err(|err| format!("Failed to create {}: {err}", output.display()))?;
 
     let binary_name = if platform.starts_with("windows-") {
-        "flacora.exe"
+        "nuudltunes.exe"
     } else {
-        "flacora"
+        "nuudltunes"
     };
     let binary = target_dir.join(&triple).join("release").join(binary_name);
     let version = read_package_version(&root.join("Cargo.toml"))?;
@@ -580,9 +581,9 @@ mod tests {
                 "codesign" => {
                     let app = Path::new(string_args.last().unwrap());
                     self.bundle_executable =
-                        Some(fs::read(app.join("Contents/MacOS/Flacora")).unwrap());
+                        Some(fs::read(app.join("Contents/MacOS/NuudlTunes")).unwrap());
                     self.bundle_icns =
-                        Some(fs::read(app.join("Contents/Resources/Flacora.icns")).unwrap());
+                        Some(fs::read(app.join("Contents/Resources/NuudlTunes.icns")).unwrap());
                     self.bundle_plist =
                         Some(fs::read_to_string(app.join("Contents/Info.plist")).unwrap());
                 }
@@ -618,7 +619,7 @@ mod tests {
     #[test]
     fn windows_gui_package_keeps_the_built_executable() {
         let temp = tempfile::tempdir().unwrap();
-        let binary = temp.path().join("flacora.exe");
+        let binary = temp.path().join("nuudltunes.exe");
         fs::write(&binary, b"test executable content").unwrap();
         let mut runner = MockRunner::new();
         let dest = package_gui(
@@ -630,7 +631,7 @@ mod tests {
             &mut runner,
         )
         .unwrap();
-        assert_eq!(dest.file_name().unwrap(), "Flacora-1.0.3-windows-x64.exe");
+        assert_eq!(dest.file_name().unwrap(), "NuudlTunes-windows-x64.exe");
         assert_eq!(fs::read(&dest).unwrap(), b"test executable content");
     }
 
@@ -640,7 +641,7 @@ mod tests {
         let assets = temp.path().join("assets");
         fs::create_dir(&assets).unwrap();
         fs::write(assets.join("appicon.png"), b"png").unwrap();
-        let binary = temp.path().join("flacora");
+        let binary = temp.path().join("nuudltunes");
         fs::write(&binary, b"macos binary").unwrap();
         let out = temp.path().join("dist");
         fs::create_dir(&out).unwrap();
@@ -648,18 +649,18 @@ mod tests {
         let mut runner = MockRunner::new();
         let dest = package_gui(&binary, &assets, &out, "macos-arm64", "1.0.3", &mut runner).unwrap();
 
-        assert_eq!(dest.file_name().unwrap(), "Flacora-1.0.3-macos-arm64.dmg");
+        assert_eq!(dest.file_name().unwrap(), "NuudlTunes-macos-arm64.dmg");
         assert_eq!(fs::read(&dest).unwrap(), b"fake dmg image");
         assert_eq!(runner.bundle_executable.as_deref(), Some(&b"macos binary"[..]));
         assert_eq!(runner.bundle_icns.as_deref(), Some(&b"icns"[..]));
         let plist = runner.bundle_plist.as_deref().unwrap();
         assert!(plist.contains("<string>1.0.3</string>"));
-        assert!(plist.contains("<string>Flacora</string>"));
+        assert!(plist.contains("<string>NuudlTunes</string>"));
         assert_eq!(
             runner.symlinks,
             vec![("Applications".to_string(), "/Applications".to_string())]
         );
-        assert_eq!(runner.staged_entries, vec!["Applications", "Flacora.app"]);
+        assert_eq!(runner.staged_entries, vec!["Applications", "NuudlTunes.app"]);
         let tools: Vec<&str> = runner.commands.iter().map(|(p, _)| p.as_str()).collect();
         assert_eq!(tools.iter().filter(|&&t| t == "sips").count(), 10);
         assert_eq!(&tools[tools.len() - 3..], &["iconutil", "codesign", "hdiutil"]);

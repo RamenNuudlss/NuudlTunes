@@ -1,7 +1,7 @@
 //! Extension model: the manifest inside each extension zip (`extension.json`),
 //! URL matching, and the command line an extension runs with.
 //!
-//! An extension is a command-line downloader. Flacora runs its executable with
+//! An extension is a command-line downloader. NuudlTunes runs its executable with
 //! the manifest's `args`, where `{url}` and `{output}` are filled in, plus the
 //! arguments of every option the user picked (`{value}` is the choice). `env`
 //! values may use `{data}` (the extension's own data folder) and `{browser}`

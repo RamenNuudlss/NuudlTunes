@@ -406,7 +406,7 @@ fn helpers_offer_an_install_but_leave_chosen_and_current_builds_alone() {
         latest.browser.as_mut().unwrap().version = "145.0.7632.159.7".into();
         s.helper_latest = Some(latest);
     }
-    // FFmpeg found on PATH is not Flacora's to update.
+    // FFmpeg found on PATH is not NuudlTunes's to update.
     fn on_path(s: &mut App) {
         fixtures::settings_helper_updates(s);
         s.tools.as_mut().unwrap().ffmpeg_managed = None;
@@ -509,7 +509,7 @@ fn long_sections_scroll_to_an_end_with_space_under_it() {
 fn every_section_fits_the_narrowest_window() {
     for (scene, id) in [
         (fixtures::finishing_settings as fn(&mut App), "downloads"),
-        (fixtures::settings_matcha, "appearance"),
+        (fixtures::settings_nori, "appearance"),
         (fixtures::settings_live_defaults, "defaults"),
         (fixtures::settings_helper_updates, "helpers"),
         (fixtures::settings_automation, "queue"),
@@ -552,10 +552,10 @@ fn choices_that_need_it_explain_themselves() {
     harness.key(Key::Escape);
 
     open(&mut harness, "appearance");
-    let gothic = "Gothic uses a dark palette in every mode.";
-    assert!(!shows(&harness, gothic));
-    click_key(&mut harness, "theme-preset-gothic");
-    assert!(shows(&harness, gothic));
+    let miso = "Spicy Miso looks the same in every mode.";
+    assert!(!shows(&harness, miso));
+    click_key(&mut harness, "theme-preset-spicy-miso");
+    assert!(shows(&harness, miso));
 }
 
 #[test]
@@ -738,7 +738,7 @@ fn every_change_of_a_section_offers_its_reset_and_is_taken_back() {
             |s| s.finishing.gain = crate::finishing::Gain::Track,
             |s| s.finishing.cover_side = Some(800),
         ]),
-        ("appearance", "reset-appearance", &[|s| s.theme = Theme::Dark, |s| s.theme_preset = crate::preset::ThemePreset::Stone]),
+        ("appearance", "reset-appearance", &[|s| s.theme = Theme::Dark, |s| s.theme_preset = crate::preset::ThemePreset::Tonkotsu]),
         ("defaults", "reset-default-extensions", &[|s| _ = s.preferred.insert("tidal".into(), "nereus".into())]),
         ("helpers", "reset-helpers", &[|s| s.helpers.ffmpeg_dir = Some("C:/Tools".into()), |s| s.helpers.browser_executable = Some("C:/Tools/chrome.exe".into())]),
         ("queue", "reset-queue", &[
@@ -810,7 +810,7 @@ fn every_change_is_saved_at_once() {
     assert_saved(&mut harness, "the reset of Downloads");
 
     open(&mut harness, "appearance");
-    for key in ["theme/segment2", "theme-preset-stone", "reset-appearance"] {
+    for key in ["theme/segment2", "theme-preset-narutomaki", "reset-appearance"] {
         press(&mut harness, key);
     }
     open(&mut harness, "defaults");

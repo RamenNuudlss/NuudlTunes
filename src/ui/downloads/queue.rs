@@ -396,9 +396,9 @@ fn status(ui: &mut Ui<'_>, job: &Job) {
             Status::Queued => (icons::CLOCK, "Waiting", Tone::Neutral),
             Status::Choosing => (icons::SHARE_2, "Choose a Service", Tone::Accent),
             Status::Running => {
-                ui.row().h(20).pl(6).pr(7).gap(5).rounded(10).bg(p.accent.alpha(0.14)).items_center().children(|ui| {
-                    ui.spinner().size(10);
-                    ui.text(if job.cancelling { "Cancelling" } else { "Working" }).text_size(11).font_medium().text_color(p.accent);
+                ui.row().h(20).gap(5).items_center().children(|ui| {
+                    ui.spinner().size(12);
+                    ui.text(if job.cancelling { "Cancelling" } else { "Working" }).text_sm().font_medium().text_color(p.accent);
                 });
                 return;
             }
@@ -651,8 +651,7 @@ pub(in crate::ui) fn log(ui: &mut Ui<'_>, job: &Job) -> bool {
         ui.column()
             .w_fill()
             .rounded(theme::RADIUS_GROUP)
-            .bg(p.frame)
-            .border(1, p.separator)
+            .bg(p.hover_over(p.card))
             .max_h(1.0e6)
             .overflow_hidden()
             .children(|ui| {

@@ -940,19 +940,16 @@ fn confirming_the_removal_of_an_extension_removes_only_that_one() {
 }
 
 #[test]
-fn an_available_update_stays_in_the_sidebar_on_settings() {
+fn an_available_update_stays_in_the_status_bar_on_settings() {
     let mut harness = harness(fixtures::settings_update_available);
-    let release = harness.app.available_update.as_ref().unwrap().url.to_string();
     assert!(harness.find(Role::Button, "Check for Updates").is_none(), "the update is already known");
     for section in ["about", "downloads", "storage"] {
         click_key(&mut harness, &format!("settings-nav-{section}"));
-        assert!(has_key(&mut harness, "sidebar-update") && reads(&harness, "Update Available"), "in {section}");
+        assert!(has_key(&mut harness, "status-update"), "in {section}");
     }
-    click_key(&mut harness, "sidebar-update");
-    assert_eq!(opened(), [release.as_str()]);
     click_key(&mut harness, "settings-nav-about");
     click_key(&mut harness, "open-app-update");
-    assert_eq!(opened(), [release.as_str()]);
+    assert!(harness.app.updater.popup, "the popup tells more and installs it");
 }
 
 #[test]

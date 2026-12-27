@@ -199,7 +199,7 @@ fn batch(s: &App, ui: &mut Ui<'_>) -> Option<usize> {
         }
         ui.list(entries.len() + 1).estimated_row_height(theme::ROW_TALL).fill().row_key(|row| format!("flac-result-{row}")).show(|ui, row| {
             if let Some(entry) = entries.get(row) {
-                super::library::slice(ui, row == 0, row + 1 == entries.len(), |ui| {
+                super::library::slice(ui, row + 1 == entries.len(), |ui| {
                     if result_row(ui, entry, row, checking, true) {
                         detail = Some(row);
                     }

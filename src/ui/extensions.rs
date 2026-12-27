@@ -302,7 +302,7 @@ fn notices(s: &App, ui: &mut Ui<'_>, out: &mut Vec<Intent>) {
                 .count();
             if count > 0 {
                 let title = format!("{count} Update{} Available", if count == 1 { "" } else { "s" });
-                kit::banner(ui, "extension-update-summary", Tone::Accent, &title, "Download the updated packages manually, then drop them into Flacora.", |ui| {
+                kit::banner(ui, "extension-update-summary", Tone::Accent, &title, "Download the updated packages manually, then drop them into NuudlTunes.", |ui| {
                     if kit::button(ui, "open-extension-updates", "Open Rentry", Some(icons::EXTERNAL_LINK), Variant::Outline).clicked() {
                         out.push(Intent::Open(EXTENSIONS_URL.into()));
                     }
@@ -373,7 +373,7 @@ fn extension_row(s: &App, ui: &mut Ui<'_>, installed: &Installed, out: &mut Vec<
                             let label = format!("v{latest} Available");
                             let clicked = kit::keyed(ui, format!("extension-update-{id}"), |ui| {
                                 let r = ui.button(&label).link().small().response();
-                                crate::ui::kit::tip(ui, &r, "Open Rentry to download the updated .fext package, then drop it into Flacora.");
+                                crate::ui::kit::tip(ui, &r, "Open Rentry to download the updated .fext package, then drop it into NuudlTunes.");
                                 r
                             })
                             .clicked();
@@ -537,7 +537,7 @@ fn online_status(s: &App, ui: &mut Ui<'_>, id: &str, out: &mut Vec<Intent>) {
     let key = format!("online-status-{id}");
     let pill = |ui: &mut Ui<'_>| {
         if checking {
-            ui.row().h(20).pl(6).pr(7).gap(5).rounded(10).bg(p.hover).items_center().children(|ui| {
+            ui.row().h(20).pl(6).pr(7).gap(5).rounded(theme::RADIUS_ROW).bg(p.hover).items_center().children(|ui| {
                 ui.spinner().size(10);
                 ui.text(label).text_size(11).font_medium().text_color(p.text_muted);
             });
@@ -547,7 +547,7 @@ fn online_status(s: &App, ui: &mut Ui<'_>, id: &str, out: &mut Vec<Intent>) {
     };
     if can_recheck {
         let response = kit::keyed(ui, &key, |ui| {
-            let area = ui.row().rounded(10).hover(|st| st.bg(p.press));
+            let area = ui.row().rounded(theme::RADIUS_ROW).hover(|st| st.bg(p.press));
             kit::press(area, As::Button, 10.0, format_args!("{label}, {help}"), pill)
         });
         crate::ui::kit::tip(ui, &response, help);
@@ -555,7 +555,7 @@ fn online_status(s: &App, ui: &mut Ui<'_>, id: &str, out: &mut Vec<Intent>) {
             out.push(Intent::CheckOne(id.to_owned()));
         }
     } else {
-        let (_, response) = ui.key(key.as_str(), |ui| ui.row().rounded(10).children_with_response(pill));
+        let (_, response) = ui.key(key.as_str(), |ui| ui.row().rounded(theme::RADIUS_ROW).children_with_response(pill));
         kit::mark(&key, &response);
         crate::ui::kit::tip(ui, &response, help);
     }

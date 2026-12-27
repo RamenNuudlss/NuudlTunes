@@ -135,7 +135,7 @@ fn a_results_cover_and_selection_fit_the_header_in_every_window_size() {
         harness.advance(Duration::from_millis(600));
         let (cover, select) = (key_rect(&mut harness, "catalog-cover"), key_rect(&mut harness, "catalog-select-all"));
         let title = harness.get(Role::Label, "Results for Golden").rect();
-        assert_eq!((cover.w, cover.h), (56.0, 56.0), "at {size:?}");
+        assert_eq!((cover.w, cover.h), (88.0, 88.0), "at {size:?}");
         assert!(within(cover, page_area(size)) && within(select, page_area(size)), "at {size:?}: {cover:?} {select:?}");
         assert!(title.w > 0.0 && title.x > cover.right() && select.x > title.right(), "at {size:?}: {cover:?} {title:?} {select:?}");
         assert!((select.y + select.h / 2.0 - cover.y - cover.h / 2.0).abs() < 1.0, "selection stays beside the cover at {size:?}");
@@ -211,7 +211,7 @@ fn the_catalog_opens_the_spotify_feed_and_loads_the_feed_of_another_platform() {
     move_to_folder(&mut harness.app, folder.path());
     harness.click(Role::Link, "Downloads");
     connected(&mut harness, |harness| {
-        harness.click(Role::Link, "Catalog");
+        harness.click(Role::Link, "Browse");
     });
     assert_eq!(harness.app.catalog.active_extension(), Some("spotify-web"));
     assert_eq!(harness.app.catalog.loading(), Some(crate::catalog::Loading::Home));
@@ -365,7 +365,7 @@ fn a_saved_collection_finds_its_new_tracks_and_those_missing_from_the_library() 
     assert_eq!(harness.app.url.text, "https://www.deezer.com/track/100 https://www.deezer.com/track/102");
 
     harness.app.url.clear();
-    harness.click(Role::Link, "Catalog");
+    harness.click(Role::Link, "Browse");
     click_key(&mut harness, "catalog-quick-1");
     assert_eq!(harness.app.jobs.len(), 1);
     click_key(&mut harness, "catalog-missing");
@@ -442,7 +442,8 @@ fn a_long_result_scrolls_by_its_bar_to_the_centred_load_more_button() {
         assert_eq!(key_rect(&mut harness, "catalog-more").y, more.y);
     }
 
-    let size = (1280.0, 720.0);
+    // Tall enough for the last track over the rows of covers.
+    let size = (1280.0, 1100.0);
     let mut harness = harness_at(fixtures::catalog_overflow, size);
     harness.scroll_at((700.0, 400.0), 0.0, 5_000.0);
     harness.advance(Duration::from_millis(500));
@@ -461,7 +462,7 @@ fn back_from_a_search_restores_the_home_feed_and_its_selection() {
     let items = json!([{ "kind": "track", "title": "Golden", "url": TRACK }]);
     harness.click(Role::Link, "Downloads");
     connected(&mut harness, |harness| {
-        harness.click(Role::Link, "Catalog");
+        harness.click(Role::Link, "Browse");
     });
     answer(&mut harness, 1, json!({ "title": "Spotify Home", "items": items, "sections": [{ "title": "Featured Tracks", "urls": [TRACK] }] }));
     assert!(shows(&harness, "Featured Tracks"));
@@ -510,7 +511,7 @@ fn an_album_link_opens_in_the_catalog_and_chosen_tracks_wait_in_downloads() {
     assert_eq!(harness.app.url.text, GOLDEN);
     assert!(harness.app.jobs.is_empty(), "the tracks wait for the user to start them");
 
-    harness.click(Role::Link, "Catalog");
+    harness.click(Role::Link, "Browse");
     assert!(harness.app.catalog.result.is_some(), "the results are still there");
     click_key(&mut harness, "catalog-item-0");
     click_key(&mut harness, "catalog-provider-spotify-web");

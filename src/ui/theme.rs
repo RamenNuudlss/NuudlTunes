@@ -1,29 +1,29 @@
-//! Winc-style colours and sizes on top of CPUI's theme.
+//! Colours and sizes on top of CPUI's theme.
 //!
-//! The window is a "frame" colour with rounded "islands" (cards) on it: the sidebar, the page and
-//! the status bar sit on the frame, as in the Winc editor. Each preset has a dark and a light set
-//! of base tokens; hover, selection, borders and group fills are derived from them by laying the
-//! ink colour (white on dark, black on light) over the card colour.
+//! The window is one flat colour: covers are the only large shapes on it, square like sleeves and
+//! without frames, and lists are divided by thin lines. Hover, selection and lines are derived
+//! from the style's base colours by laying ink (white on dark, black on light) over it.
 
 use crate::preset::ThemePreset;
 use cpui::{Color, Theme};
 
-/// Island margin and gap: the frame shows this much around and between the islands.
-pub const ISLAND_GAP: f32 = 6.0;
-/// Corner radius of islands.
-pub const RADIUS_ISLAND: f32 = 12.0;
+/// Space around the page; none, it fills the window.
+pub const ISLAND_GAP: f32 = 0.0;
+/// Corner radius of the page.
+pub const RADIUS_ISLAND: f32 = 0.0;
 /// Corner radius of rows, buttons and inputs.
-pub const RADIUS_ROW: f32 = 6.0;
+pub const RADIUS_ROW: f32 = 3.0;
 /// Corner radius of popups, tabs and groups.
-pub const RADIUS_GROUP: f32 = 8.0;
+pub const RADIUS_GROUP: f32 = 4.0;
 /// Height of the top bar.
-pub const TOP_BAR: f32 = 40.0;
+pub const TOP_BAR: f32 = 56.0;
 /// Height of the status bar.
 pub const STATUS_BAR: f32 = 26.0;
-/// Width of the sidebar island.
-pub const SIDEBAR: f32 = 216.0;
+/// Width taken beside the page; pages are chosen in the top bar.
+#[cfg(test)]
+pub const SIDEBAR: f32 = 0.0;
 /// Height of a regular button or input.
-pub const CONTROL: f32 = 28.0;
+pub const CONTROL: f32 = 30.0;
 /// Height of a small (toolbar) button.
 pub const CONTROL_SMALL: f32 = 24.0;
 /// Height of a row inside a group.
@@ -31,11 +31,11 @@ pub const ROW: f32 = 40.0;
 /// Height of a tall row (title and description).
 pub const ROW_TALL: f32 = 54.0;
 /// Side of the cover or icon at the start of a list row.
-pub const LEAD: f32 = 40.0;
+pub const LEAD: f32 = 44.0;
 /// Page padding inside the main island.
-pub const PAGE_PAD: f32 = 20.0;
+pub const PAGE_PAD: f32 = 28.0;
 /// The widest a page's content gets; wider windows leave space on both sides.
-pub const PAGE_MAX: f32 = 1120.0;
+pub const PAGE_MAX: f32 = 1480.0;
 /// Space above the content of a page.
 pub const PAGE_TOP: f32 = 16.0;
 /// Body text size.
@@ -49,60 +49,59 @@ pub const MIN_WINDOW: (f32, f32) = (1024.0, 600.0);
 #[derive(Clone, Copy)]
 struct Tokens {
     dark: bool,
-    frame: u32,
     card: u32,
     popup: u32,
     text: u32,
     text_muted: u32,
     text_dim: u32,
+    /// Lines, links and marks.
     accent: u32,
-    accent_fill: u32,
+    /// Buttons, and the text on them.
+    fill: u32,
+    on_fill: u32,
     error: u32,
     warning: u32,
     success: u32,
 }
 
-#[allow(clippy::too_many_arguments)]
-const fn dark(frame: u32, card: u32, popup: u32, text: u32, text_muted: u32, text_dim: u32, accent: u32, accent_fill: u32) -> Tokens {
-    Tokens { dark: true, frame, card, popup, text, text_muted, text_dim, accent, accent_fill, error: 0xF07F7F, warning: 0xE2BA6A, success: 0x5FBFA0 }
-}
+const DARK: Tokens = Tokens { dark: true, card: 0, popup: 0, text: 0, text_muted: 0, text_dim: 0, accent: 0, fill: 0, on_fill: 0, error: 0xFF8A80, warning: 0xFFC46B, success: 0x8FD6A4 };
+const LIGHT: Tokens = Tokens { dark: false, error: 0xB3261E, warning: 0x855000, success: 0x1B6B43, ..DARK };
 
-const fn light(frame: u32, card: u32, popup: u32, text: u32, text_muted: u32, text_dim: u32, accent: u32) -> Tokens {
-    Tokens { dark: false, frame, card, popup, text, text_muted, text_dim, accent, accent_fill: accent, error: 0xC2373A, warning: 0x9A6200, success: 0x16805F }
-}
-
-/// Winc's "Night" and "Day" palettes, the default pair.
-const NIGHT: Tokens = dark(0x15171C, 0x1B1E24, 0x23272E, 0xD4D8DF, 0x959CA8, 0x656C78, 0x78AEF2, 0x3D6FC4);
-const DAY: Tokens = light(0xE9EBEF, 0xFBFBFC, 0xFFFFFF, 0x24272E, 0x5C6370, 0x9AA0AB, 0x2B66D2);
-/// Winc's softer "Slate" and warm "Paper" palettes.
-const SLATE: Tokens = dark(0x1E2127, 0x252930, 0x2C3038, 0xCED3DB, 0x99A0AC, 0x6C7380, 0x7DB2F2, 0x4472C2);
-const PAPER: Tokens = light(0xEAE6DE, 0xF7F4EE, 0xFCFAF6, 0x2A2824, 0x5F5A52, 0x9C968C, 0x2A62C8);
-
-const BUTTER_DARK: Tokens = dark(0x1A1813, 0x211F19, 0x2A2720, 0xE3DDCF, 0xA69F8F, 0x736C5E, 0xE8C35A, 0x9A7420);
-const BUTTER_LIGHT: Tokens = light(0xF1ECDD, 0xFCFAF3, 0xFFFFFF, 0x2B2718, 0x635C49, 0xA19A85, 0x8A6200);
-const CHOCOLATE_DARK: Tokens = dark(0x1A1412, 0x221A17, 0x2B221E, 0xE6DAD3, 0xA8968C, 0x76665D, 0xE09A6E, 0x9C5833);
-const CHOCOLATE_LIGHT: Tokens = light(0xEFE7E2, 0xFBF8F6, 0xFFFFFF, 0x2E221C, 0x6A5850, 0xA6958C, 0x9C4F27);
-const GOTHIC: Tokens = dark(0x121016, 0x18151E, 0x211D29, 0xE0DBE8, 0x9C94AA, 0x6A6378, 0xB89AF0, 0x6E4CB8);
-const MATCHA_DARK: Tokens = dark(0x141814, 0x1A1F1A, 0x222822, 0xD8E0D6, 0x97A495, 0x667264, 0x8CC98A, 0x467F45);
-const MATCHA_LIGHT: Tokens = light(0xE7ECE5, 0xFAFBF9, 0xFFFFFF, 0x222A21, 0x58654F, 0x98A393, 0x2F7A33);
-const Y2K_DARK: Tokens = dark(0x17131A, 0x1E1822, 0x27202C, 0xEAD9EC, 0xAA94AE, 0x786580, 0xF28BD0, 0xB0438C);
-const Y2K_LIGHT: Tokens = light(0xF3E8F2, 0xFDF8FC, 0xFFFFFF, 0x2E1F2C, 0x6C5468, 0xA892A4, 0xB4307F);
+const BLACK_GARLIC: Tokens = Tokens { card: 0x000000, popup: 0x1A1A1A, text: 0xFFFFFF, text_muted: 0xA8A8A8, text_dim: 0x757575, accent: 0xFF7FAE, fill: 0xFF7FAE, on_fill: 0x000000, ..DARK };
+const BLACK_GARLIC_LIGHT: Tokens = Tokens { card: 0xFFFFFF, popup: 0xFFFFFF, text: 0x000000, text_muted: 0x565656, text_dim: 0x767676, accent: 0xC4175A, fill: 0x000000, on_fill: 0xFFFFFF, ..LIGHT };
+/// Soy broth and a marinated egg.
+const SHOYU: Tokens = Tokens { card: 0x2B170C, popup: 0x3D2314, text: 0xFFEBCF, text_muted: 0xCFAB86, text_dim: 0x9C7B5B, accent: 0xFFB238, fill: 0xFFB238, on_fill: 0x2B170C, ..DARK };
+const SHOYU_LIGHT: Tokens = Tokens { card: 0xF2C879, popup: 0xFADFA6, text: 0x2B1405, text_muted: 0x5E3A14, text_dim: 0x7A5426, accent: 0x8A2B00, fill: 0x2B1405, on_fill: 0xFFE7B5, error: 0x9C1410, warning: 0x6B3A00, success: 0x155233, ..LIGHT };
+/// Chilli red with noodle yellow.
+const SPICY_MISO: Tokens = Tokens { card: 0x6E0F14, popup: 0x861A1F, text: 0xFFF0DC, text_muted: 0xF0B9A6, text_dim: 0xD18C80, accent: 0xFFD04A, fill: 0xFFD04A, on_fill: 0x4A070B, error: 0xFFB9A8, warning: 0xFFD98A, success: 0xB6E8B0, ..DARK };
+/// Milky pork broth with spring onion.
+const TONKOTSU: Tokens = Tokens { card: 0x353430, popup: 0x45443F, text: 0xF5F4EF, text_muted: 0xBDBBB2, text_dim: 0x918F86, accent: 0xB4DC8A, fill: 0xB4DC8A, on_fill: 0x1F2B14, ..DARK };
+const TONKOTSU_LIGHT: Tokens = Tokens { card: 0xE6E5DF, popup: 0xF6F5F1, text: 0x1E1F1A, text_muted: 0x54564C, text_dim: 0x6E7065, accent: 0x2F6B1C, fill: 0x2F6B1C, on_fill: 0xFFFFFF, ..LIGHT };
+/// Seaweed with salmon roe.
+const NORI: Tokens = Tokens { card: 0x0B2A24, popup: 0x143B33, text: 0xE9F5EE, text_muted: 0x9FC2B4, text_dim: 0x6F9486, accent: 0xFF8557, fill: 0xFF8557, on_fill: 0x241005, ..DARK };
+const NORI_LIGHT: Tokens = Tokens { card: 0xBFDCCB, popup: 0xE0EFE6, text: 0x08231D, text_muted: 0x2F5548, text_dim: 0x486D60, accent: 0xA33408, fill: 0x0B3A30, on_fill: 0xFFFFFF, error: 0x9C1410, warning: 0x6B3A00, success: 0x0E5534, ..LIGHT };
+/// The pink and white fish cake on the icon.
+const NARUTOMAKI: Tokens = Tokens { card: 0x3A0F26, popup: 0x501A37, text: 0xFFEEF4, text_muted: 0xDDA3BC, text_dim: 0xAD7590, accent: 0xFF7FAE, fill: 0xFF7FAE, on_fill: 0x3A0F26, ..DARK };
+const NARUTOMAKI_LIGHT: Tokens = Tokens { card: 0xFFC2D8, popup: 0xFFE4EE, text: 0x33071B, text_muted: 0x732F4E, text_dim: 0x8C4A67, accent: 0xB00B50, fill: 0xB00B50, on_fill: 0xFFFFFF, error: 0x9C1410, warning: 0x6B3A00, success: 0x155233, ..LIGHT };
+/// Sea salt and lemon.
+const SHIO: Tokens = Tokens { card: 0x12304A, popup: 0x1D4263, text: 0xEEF6FB, text_muted: 0xA6C3D8, text_dim: 0x7696AE, accent: 0xF7E07A, fill: 0xF7E07A, on_fill: 0x12304A, ..DARK };
+const SHIO_LIGHT: Tokens = Tokens { card: 0xC9E1EF, popup: 0xE8F3F9, text: 0x0A2233, text_muted: 0x345469, text_dim: 0x4D6D82, accent: 0x0B558A, fill: 0x0B558A, on_fill: 0xFFFFFF, error: 0x9C1410, warning: 0x6B3A00, success: 0x0E5534, ..LIGHT };
 
 fn tokens(preset: ThemePreset, dark: bool) -> Tokens {
     match (preset, dark || preset.always_dark()) {
-        (ThemePreset::Neutral, true) => NIGHT,
-        (ThemePreset::Neutral, false) => DAY,
-        (ThemePreset::Stone, true) => SLATE,
-        (ThemePreset::Stone, false) => PAPER,
-        (ThemePreset::Butter, true) => BUTTER_DARK,
-        (ThemePreset::Butter, false) => BUTTER_LIGHT,
-        (ThemePreset::Chocolate, true) => CHOCOLATE_DARK,
-        (ThemePreset::Chocolate, false) => CHOCOLATE_LIGHT,
-        (ThemePreset::Gothic, _) => GOTHIC,
-        (ThemePreset::Matcha, true) => MATCHA_DARK,
-        (ThemePreset::Matcha, false) => MATCHA_LIGHT,
-        (ThemePreset::Y2k, true) => Y2K_DARK,
-        (ThemePreset::Y2k, false) => Y2K_LIGHT,
+        (ThemePreset::BlackGarlic, true) => BLACK_GARLIC,
+        (ThemePreset::BlackGarlic, false) => BLACK_GARLIC_LIGHT,
+        (ThemePreset::Shoyu, true) => SHOYU,
+        (ThemePreset::Shoyu, false) => SHOYU_LIGHT,
+        (ThemePreset::SpicyMiso, _) => SPICY_MISO,
+        (ThemePreset::Tonkotsu, true) => TONKOTSU,
+        (ThemePreset::Tonkotsu, false) => TONKOTSU_LIGHT,
+        (ThemePreset::Nori, true) => NORI,
+        (ThemePreset::Nori, false) => NORI_LIGHT,
+        (ThemePreset::Narutomaki, true) => NARUTOMAKI,
+        (ThemePreset::Narutomaki, false) => NARUTOMAKI_LIGHT,
+        (ThemePreset::Shio, true) => SHIO,
+        (ThemePreset::Shio, false) => SHIO_LIGHT,
     }
 }
 
@@ -142,8 +141,9 @@ pub struct Palette {
     pub text_dim: Color,
     /// Lines, icons and links in the accent colour.
     pub accent: Color,
-    /// Areas filled with the accent colour, under white text.
+    /// Areas filled with the accent colour, and the text on them.
     pub accent_fill: Color,
+    pub on_accent: Color,
     pub error: Color,
     pub warning: Color,
     pub success: Color,
@@ -168,19 +168,19 @@ impl Palette {
         let dark = t.dark;
         let ink = if dark { Color::hex(0xFFFFFF) } else { Color::hex(0x000000) };
         let card = Color::hex(t.card);
-        let accent_fill = Color::hex(t.accent_fill);
+        let accent_fill = Color::hex(t.fill);
         let (fill, edge) = if dark { (0.24, 0.6) } else { (0.1, 0.45) };
         Palette {
             dark,
-            frame: Color::hex(t.frame),
+            frame: card,
             card,
             popup: Color::hex(t.popup),
-            group: over(ink, card, if dark { 0.035 } else { 0.03 }),
-            border: over(ink, card, if dark { 0.07 } else { 0.09 }),
-            separator: ink.alpha(if dark { 0.06 } else { 0.07 }),
-            hover: ink.alpha(if dark { 0.05 } else { 0.045 }),
+            group: card,
+            border: over(ink, card, if dark { 0.2 } else { 0.24 }),
+            separator: ink.alpha(if dark { 0.13 } else { 0.14 }),
+            hover: ink.alpha(if dark { 0.08 } else { 0.06 }),
             press: ink.alpha(if dark { 0.12 } else { 0.1 }),
-            selected: over(accent_fill, card, if dark { 0.32 } else { 0.16 }),
+            selected: over(Color::hex(t.accent), card, if dark { 0.24 } else { 0.18 }),
             tab_fill: over(accent_fill, card, fill),
             tab_edge: over(accent_fill, card, edge),
             text: Color::hex(t.text),
@@ -188,6 +188,7 @@ impl Palette {
             text_dim: Color::hex(t.text_dim),
             accent: Color::hex(t.accent),
             accent_fill,
+            on_accent: Color::hex(t.on_fill),
             error: Color::hex(t.error),
             warning: Color::hex(t.warning),
             success: Color::hex(t.success),
@@ -200,11 +201,11 @@ impl Palette {
         let base = if self.dark { Theme::dark() } else { Theme::light() };
         let ink = if self.dark { Color::hex(0xFFFFFF) } else { Color::hex(0x000000) };
         let white = Color::hex(0xFFFFFF);
-        let danger_fill = if self.dark { self.error.mix(Color::hex(0x000000), 0.35) } else { self.error };
+        let danger_fill = self.error;
         Theme {
             background: self.card,
             foreground: self.text,
-            surface: if self.dark { over(ink, self.card, 0.03) } else { Color::hex(0xFFFFFF) },
+            surface: over(ink, self.card, if self.dark { 0.07 } else { 0.05 }),
             // The fill of outline and ghost buttons under the pointer.
             muted: self.press_over(self.group),
             muted_foreground: self.text_muted,
@@ -213,13 +214,13 @@ impl Palette {
             accent: self.accent_fill,
             accent_hover: self.accent_fill.mix(white, 0.2),
             accent_active: self.accent_fill.mix(Color::hex(0x000000), 0.12),
-            accent_foreground: white,
+            accent_foreground: self.on_accent,
             secondary: over(ink, self.card, if self.dark { 0.08 } else { 0.06 }),
             secondary_foreground: self.text,
             danger: danger_fill,
             danger_hover: danger_fill.mix(white, 0.2),
             danger_active: danger_fill.mix(Color::hex(0x000000), 0.12),
-            danger_foreground: white,
+            danger_foreground: if self.dark { Color::hex(0x2A0505) } else { white },
             success: self.success,
             success_foreground: white,
             warning: self.warning,
@@ -233,7 +234,7 @@ impl Palette {
             font_size: FONT,
             font_size_sm: FONT_SMALL,
             font_size_heading: 16.0,
-            font_size_title: 20.0,
+            font_size_title: 24.0,
             radius_sm: 4.0,
             radius: RADIUS_ROW,
             radius_lg: RADIUS_GROUP,

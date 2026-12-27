@@ -1,4 +1,4 @@
-//! Music services Flacora knows by name and host.
+//! Music services NuudlTunes knows by name and host.
 
 use crate::extensions::host_matches;
 

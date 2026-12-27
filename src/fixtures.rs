@@ -28,14 +28,14 @@ pub fn manifest(id: &str) -> Manifest {
 }
 
 pub fn installed(id: &str) -> Installed {
-    Installed { manifest: manifest(id), dir: PathBuf::from(format!("C:/Flacora/extensions/{id}")) }
+    Installed { manifest: manifest(id), dir: PathBuf::from(format!("C:/NuudlTunes/extensions/{id}")) }
 }
 
 /// A loaded app with four installed extensions, helpers, and a small library.
 pub fn app() -> App {
     let installed = ["hermes", "apollo", "odesli", "nereus"].map(installed).into();
     let mut app = App::default();
-    app.paths = Paths { root: PathBuf::from("C:/Users/you/AppData/Local/Flacora") };
+    app.paths = Paths { root: PathBuf::from("C:/Users/you/AppData/Local/NuudlTunes") };
     app.loaded = true;
     app.installed = installed;
     app.tools = Some(Tools { ffmpeg: Some("9.0".into()), ffmpeg_managed: Some("9.0".into()), browser: Some("145.0.7632.159.7".into()) });
@@ -43,7 +43,7 @@ pub fn app() -> App {
     let file = |entry: &Entry| (entry.files[0].clone(), crate::library::SidecarInfo { exists: true, size: 41 * 1024 * 1024, ..Default::default() });
     app.library_files = app.history.iter().map(file).collect();
     app.free_space = Some(218 << 30);
-    app.settings.output = PathBuf::from("C:\\Users\\you\\Music\\Flacora");
+    app.settings.output = PathBuf::from("C:\\Users\\you\\Music\\NuudlTunes");
     app
 }
 
@@ -60,7 +60,7 @@ fn history() -> Vec<Entry> {
         extension: extension.into(),
         quality: quality.into(),
         url: "https://example.com/track".into(),
-        files: vec![format!("C:\\Users\\you\\Music\\Flacora\\{artist} - {title}.flac")],
+        files: vec![format!("C:\\Users\\you\\Music\\NuudlTunes\\{artist} - {title}.flac")],
         cover: None,
         date: crate::jobs::now().saturating_sub(ago),
     };
@@ -190,8 +190,8 @@ pub fn queue(s: &mut App) {
     let done = job(s, "apollo", "https://open.qobuz.com/track/341032040", Status::Done);
     describe(s, done, "Golden", "HUNTR/X", "KPop Demon Hunters", "FLAC CD");
     if let Some(job) = s.jobs.iter_mut().find(|j| j.id == done) {
-        job.saved = vec!["C:\\Users\\you\\Music\\Flacora\\HUNTR_X - Golden.flac".into()];
-        job.log = vec!["Tags written with cover art".into(), "Saved C:\\Users\\you\\Music\\Flacora\\HUNTR_X - Golden.flac (25579798 bytes)".into()];
+        job.saved = vec!["C:\\Users\\you\\Music\\NuudlTunes\\HUNTR_X - Golden.flac".into()];
+        job.log = vec!["Tags written with cover art".into(), "Saved C:\\Users\\you\\Music\\NuudlTunes\\HUNTR_X - Golden.flac (25579798 bytes)".into()];
     }
     let failed = job(s, "apollo", "https://www.deezer.com/track/1", Status::Failed("FLAC is not available for this track".into()));
     if let Some(job) = s.jobs.iter_mut().find(|j| j.id == failed) {
@@ -329,7 +329,7 @@ pub fn light(s: &mut App) {
     s.settings.theme = Theme::Light;
 }
 
-/// A Spotify link without Odesli installed: Flacora offers to install it.
+/// A Spotify link without Odesli installed: NuudlTunes offers to install it.
 pub fn missing(s: &mut App) {
     *s = app();
     s.installed.retain(|i| i.manifest.id != "odesli");
@@ -535,13 +535,13 @@ pub fn library_local_lyrics(s: &mut App) {
 
 pub fn library_batch(s: &mut App) {
     library_lookups(s);
-    s.history[0].files = vec!["C:/Users/you/Music/Flacora/HUNTR_X - Golden (Tidal).flac".into()];
-    s.history[1].files = vec!["C:/Users/you/Music/Flacora/HUNTR_X - Golden (Missing).flac".into()];
+    s.history[0].files = vec!["C:/Users/you/Music/NuudlTunes/HUNTR_X - Golden (Tidal).flac".into()];
+    s.history[1].files = vec!["C:/Users/you/Music/NuudlTunes/HUNTR_X - Golden (Missing).flac".into()];
     s.library_files.insert(
         s.history[0].files[0].clone(),
         crate::library::SidecarInfo {
             exists: true, size: 28_420_000,
-            sidecars: vec![("LRC".into(), "C:/Users/you/Music/Flacora/HUNTR_X - Golden (Tidal).lrc".into())],
+            sidecars: vec![("LRC".into(), "C:/Users/you/Music/NuudlTunes/HUNTR_X - Golden (Tidal).lrc".into())],
             embedded_lyrics: false,
         },
     );
@@ -934,7 +934,7 @@ pub fn settings_customized(s: &mut App) {
         ..Default::default()
     };
     s.settings.theme = Theme::Dark;
-    s.settings.theme_preset = ThemePreset::Stone;
+    s.settings.theme_preset = ThemePreset::Tonkotsu;
     s.settings.max_concurrent_jobs = 3;
     s.settings.preferred.extend([
         ("qobuz".into(), "zeus".into()),
@@ -948,19 +948,33 @@ pub fn settings_reset_downloads(s: &mut App) {
     s.confirm_action = Some(crate::app::ConfirmAction::ResetDownloadSettings);
 }
 
-pub fn settings_matcha(s: &mut App) {
+pub fn settings_nori(s: &mut App) {
     settings(s);
     s.settings_section = SettingsSection::Appearance;
     s.settings.theme = Theme::Light;
-    s.settings.theme_preset = ThemePreset::Matcha;
+    s.settings.theme_preset = ThemePreset::Nori;
 }
 
 /// States that depend on the network, the disk or a rare failure, so they seldom show.
 pub fn update_available(s: &mut App) {
     queue(s);
     newer_release(s);
-    let version = s.available_update.as_ref().map(|release| release.version.to_string()).unwrap_or_default();
-    s.success(format!("Flacora v{version} is available."));
+    s.updater.popup = true;
+}
+
+pub fn update_downloading(s: &mut App) {
+    update_available(s);
+    s.updater.stage = crate::app::Stage::Downloading(0.42, Default::default());
+}
+
+pub fn update_installed(s: &mut App) {
+    update_available(s);
+    s.updater.stage = crate::app::Stage::Installed;
+}
+
+pub fn update_failed_download(s: &mut App) {
+    update_available(s);
+    s.updater.error = Some("The download failed: NuudlTunes-windows-x64.exe failed its SHA-256 check.".into());
 }
 
 pub fn update_checking(s: &mut App) {
@@ -972,7 +986,7 @@ pub fn update_checking(s: &mut App) {
 pub fn update_current(s: &mut App) {
     settings(s);
     s.settings_section = SettingsSection::About;
-    s.success(format!("Flacora v{} is up to date.", crate::updates::CURRENT_VERSION));
+    s.success(format!("NuudlTunes v{} is up to date.", crate::updates::CURRENT_VERSION));
 }
 
 pub fn update_failed(s: &mut App) {
@@ -1108,7 +1122,9 @@ pub fn playback_failed(s: &mut App) {
 fn newer_release(s: &mut App) {
     let current = semver::Version::parse(crate::updates::CURRENT_VERSION).unwrap();
     let release = semver::Version::new(current.major, current.minor + 1, 0);
-    s.available_update = crate::updates::from_tag(&format!("v{release}")).unwrap();
+    let notes = "- Search answers faster on slow connections\n- Artists can be sorted by their latest release\n- Fixes covers that stayed empty after a restart";
+    s.available_update = Some(crate::updates::sample(&release, notes));
+    s.updater.target = Some("C:/Users/you/Downloads/NuudlTunes-windows-x64.exe".into());
 }
 
 pub fn settings_update_available(s: &mut App) {
@@ -1292,8 +1308,8 @@ pub fn notifications(s: &mut App) {
 
 pub fn loading(s: &mut App) {
     let mut app = App::default();
-    app.paths = Paths { root: PathBuf::from("C:/Users/you/AppData/Local/Flacora") };
-    app.settings.output = "C:\\Users\\you\\Music\\Flacora".into();
+    app.paths = Paths { root: PathBuf::from("C:/Users/you/AppData/Local/NuudlTunes") };
+    app.settings.output = "C:\\Users\\you\\Music\\NuudlTunes".into();
     *s = app;
 }
 
@@ -1422,4 +1438,76 @@ pub fn catalog_artist_page(s: &mut App) {
     s.catalog.fixture_collection("https://www.deezer.com/artist/1");
     let items = titles.iter().enumerate().map(|(i, title)| crate::catalog::Item { kind: crate::catalog::Kind::Album, title: (*title).into(), detail: "Album".into(), url: url(i), artwork: None }).collect();
     s.catalog.result = Some(crate::catalog::ResultPage { title: "Sample Artist".into(), note: String::new(), next: None, artwork: None, sections: Vec::new(), items });
+}
+
+// ------------------------------------------------------------------ Show
+
+/// Made-up records with drawn covers, for pictures of the app.
+const RECORDS: [(&str, usize, usize, &str); 12] = [
+    ("Broth Weather", 11, 11, r##"<rect width="300" height="300" fill="#E8432E"/><circle cx="150" cy="172" r="92" fill="#FFD9A0"/><path d="M58 172a92 92 0 0 1 184 0z" fill="#19243A"/>"##),
+    ("Night Bus to Osaka", 12, 5, r##"<rect width="300" height="300" fill="#101C54"/><rect y="196" width="300" height="104" fill="#F0B429"/><circle cx="220" cy="82" r="38" fill="#F4F1E6"/><path d="M0 196h300" stroke="#F4F1E6" stroke-width="6"/>"##),
+    ("Steam", 9, 9, r##"<rect width="300" height="300" fill="#F2B8C6"/><path d="M70 260c0-70 60-70 60-140s-40-60-40-100M170 260c0-70 60-70 60-140s-40-60-40-100" fill="none" stroke="#B3123F" stroke-width="26" stroke-linecap="round"/>"##),
+    ("Counter Seats Only", 14, 0, r##"<rect width="300" height="300" fill="#0E6B55"/><g fill="#F5E6C8"><circle cx="60" cy="150" r="34"/><circle cx="150" cy="150" r="34"/><circle cx="240" cy="150" r="34"/></g><rect y="214" width="300" height="86" fill="#D9542B"/>"##),
+    ("Vending Machine Hymns", 10, 3, r##"<rect width="300" height="300" fill="#F7F4EA"/><g fill="#2C5BD4"><rect x="40" y="40" width="62" height="92"/><rect x="198" y="40" width="62" height="92"/><rect x="119" y="168" width="62" height="92"/></g><g fill="#E8432E"><rect x="119" y="40" width="62" height="92"/><rect x="40" y="168" width="62" height="92"/><rect x="198" y="168" width="62" height="92"/></g>"##),
+    ("Last Train, No Umbrella", 13, 13, r##"<rect width="300" height="300" fill="#24242B"/><g stroke="#8FB7E8" stroke-width="7"><path d="M30 0 0 90M90 0 20 210M150 0 60 270M210 0 110 300M270 0 170 300M300 60 220 300"/></g><circle cx="196" cy="196" r="46" fill="#FF6B3D"/>"##),
+    ("Salt", 8, 0, r##"<rect width="300" height="300" fill="#BFD9E6"/><path d="M0 210 90 96l64 78 52-60 94 96v90H0z" fill="#17364F"/><path d="M90 96l26 32-26 16-24-16z" fill="#FFF"/>"##),
+    ("Chopstick Etiquette", 12, 12, r##"<rect width="300" height="300" fill="#FFC93C"/><path d="M96 20 132 280M190 20 156 280" stroke="#161616" stroke-width="22" stroke-linecap="round"/>"##),
+    ("Slow Boil", 7, 2, r##"<rect width="300" height="300" fill="#5A1530"/><g fill="none" stroke="#FF8FA8" stroke-width="16"><circle cx="150" cy="150" r="30"/><circle cx="150" cy="150" r="66"/><circle cx="150" cy="150" r="102"/></g>"##),
+    ("Paper Lantern Tapes", 16, 16, r##"<rect width="300" height="300" fill="#17120F"/><ellipse cx="150" cy="150" rx="82" ry="104" fill="#E9382A"/><g stroke="#17120F" stroke-width="6"><path d="M70 120h160M66 150h168M70 180h160"/></g>"##),
+    ("Extra Noodles", 11, 7, r##"<rect width="300" height="300" fill="#F3E3B5"/><g fill="none" stroke="#C7791B" stroke-width="16"><path d="M-10 70q40-50 80 0t80 0 80 0 80 0M-10 130q40-50 80 0t80 0 80 0 80 0M-10 190q40-50 80 0t80 0 80 0 80 0M-10 250q40-50 80 0t80 0 80 0 80 0"/></g>"##),
+    ("Closed on Tuesdays", 10, 0, r##"<rect width="300" height="300" fill="#6E54B8"/><rect x="48" y="96" width="204" height="108" fill="#F7F4EA" transform="rotate(-7 150 150)"/><rect x="84" y="138" width="132" height="22" fill="#E8432E" transform="rotate(-7 150 150)"/>"##),
+];
+
+const SHOW_ARTIST: &str = "The Midnight Ladles";
+
+fn show_covers(s: &mut App) {
+    s.images(std::sync::Arc::new(|| {}));
+    for (title, _, _, body) in RECORDS {
+        let svg = format!(r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 300" width="300" height="300">{body}</svg>"#);
+        if let Ok(picture) = crate::compat::render_svg(svg.as_bytes(), 480) {
+            s.catalog.show_artwork(&format!("https://example.com/{title}.png"), crate::compat::Image::from_bitmap(picture.clone()));
+            s.images.insert(title.into(), crate::compat::Image::from_bitmap(picture));
+        }
+    }
+}
+
+/// An artist's page full of covers, some records in Plex and some not.
+pub fn show_artist(s: &mut App) {
+    catalog_results(s);
+    let track = |title: &str, n: usize| format!("{title}, Part {n}");
+    let owned = RECORDS.iter().flat_map(|(title, _, owned, _)| (0..*owned).map(move |n| crate::plex::Track { title: track(title, n), artist: SHOW_ARTIST.into(), album: (*title).into(), ..Default::default() })).collect();
+    with_plex(s);
+    s.plex.set_tracks(crate::plex::Cache { updated: crate::jobs::now(), tracks: owned });
+    for (i, (title, total, _, _)) in RECORDS.iter().enumerate() {
+        let tracks = (0..*total).map(|n| (track(title, n), SHOW_ARTIST.to_owned())).collect();
+        s.catalog.counts.albums.insert(crate::destination::canonical(&format!("https://www.deezer.com/album/{i}")), crate::catalog::counts::Album { read: 1, tracks });
+    }
+    show_covers(s);
+    s.catalog.fixture_collection("https://www.deezer.com/artist/1");
+    s.catalog.input = TextEdit::new("midnight ladles");
+    let items = RECORDS.iter().enumerate().map(|(i, (title, ..))| crate::catalog::Item {
+        kind: crate::catalog::Kind::Album,
+        title: (*title).into(),
+        detail: "Album".into(),
+        url: format!("https://www.deezer.com/album/{i}"),
+        artwork: Some(format!("https://example.com/{title}.png")),
+    });
+    s.catalog.result = Some(crate::catalog::ResultPage { title: SHOW_ARTIST.into(), note: String::new(), next: None, artwork: Some("https://example.com/Broth Weather.png".into()), sections: Vec::new(), items: items.collect() });
+}
+
+pub fn show_library(s: &mut App) {
+    library(s);
+    show_covers(s);
+    s.browse.grid = true;
+    s.history = RECORDS.iter().map(|(title, ..)| Entry { title: (*title).into(), artist: SHOW_ARTIST.into(), album: (*title).into(), quality: "FLAC 24-bit / 48 kHz".into(), files: vec![format!("C:/Music/{title}.flac")], cover: Some((*title).into()), date: crate::jobs::now(), ..Default::default() }).collect();
+    s.library_files = s.history.iter().map(|entry| (entry.files[0].clone(), crate::library::SidecarInfo { exists: true, size: 41 << 20, ..Default::default() })).collect();
+}
+
+pub fn show_downloads(s: &mut App) {
+    queue(s);
+    show_covers(s);
+    s.jobs.truncate(4);
+    for (job, (title, ..)) in s.jobs.iter_mut().zip(RECORDS) {
+        (job.title, job.artist, job.album, job.cover) = (Some(title.into()), Some(SHOW_ARTIST.into()), Some(title.into()), Some(title.into()));
+    }
 }

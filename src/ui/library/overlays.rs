@@ -228,7 +228,7 @@ fn lookup_details(s: &mut App, ui: &mut Ui<'_>, acts: &mut Acts) {
             });
             match &job.status {
                 Status::Failed(reason) => kit::banner(ui, "lookup-error", Tone::Error, "Lookup Failed", reason, |_| {}),
-                Status::Interrupted => kit::banner(ui, "lookup-error", Tone::Warning, "Lookup Interrupted", "Flacora closed before it finished.", |_| {}),
+                Status::Interrupted => kit::banner(ui, "lookup-error", Tone::Warning, "Lookup Interrupted", "NuudlTunes closed before it finished.", |_| {}),
                 _ => {}
             }
             if job.log.is_empty() {

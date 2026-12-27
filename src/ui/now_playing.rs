@@ -41,7 +41,7 @@ fn round(ui: &mut Ui<'_>, key: &str, glyph: icons::Lucide, label: &str, size: f3
     let p = pal();
     let icon = (size * 0.42).round();
     // Drawn at the size it shows, so a large button's icon stays sharp.
-    let bitmap = icons::sized(ui, glyph, if filled { Color::hex(0xFFFFFF) } else { p.text }, icon);
+    let bitmap = icons::sized(ui, glyph, if filled { p.on_accent } else { p.text }, icon);
     let response = kit::keyed(ui, key, |ui| {
         let area = ui
             .row()
@@ -168,7 +168,8 @@ pub fn bar(s: &mut App, ui: &mut Ui<'_>) {
     let Some(player) = &s.player else { return };
     let (title, artist, cover) = (player.title.clone(), player.artist.clone(), player.cover.clone());
     let image = s.image(cover.as_deref()).cloned();
-    ui.row().w_fill().px(10).pt(2).pb(10).center().children(|ui| {
+    ui.row().w_fill().h(1).bg(p.separator).children(|_| {});
+    ui.row().w_fill().px(theme::PAGE_PAD - 12.0).py(4).center().children(|ui| {
         ui.key("mini-player", |ui| {
             // Reaches a little past the page's content on both sides, as in a small window.
             ui.row()
@@ -178,10 +179,6 @@ pub fn bar(s: &mut App, ui: &mut Ui<'_>) {
                 .px(12)
                 .gap(12)
                 .items_center()
-                .bg(p.popup)
-                .border(1, p.border)
-                .rounded(theme::RADIUS_ISLAND)
-                .shadow(18, 4, Color::hex(0).alpha(if p.dark { 0.4 } else { 0.12 }))
                 .children(|ui| {
                     // The cover and title open the full player.
                     let open = kit::keyed(ui, "player-open", |ui| {
@@ -272,7 +269,7 @@ pub fn view(s: &mut App, ui: &mut Ui<'_>) {
                     let align = if centred { cpui::Align::Center } else { cpui::Align::Start };
                     big_cover(ui, image.as_ref(), side);
                     ui.column().w(side).gap(4).children(|ui| {
-                        ui.text(&title).w_fill().text_size(22.0 * zoom).font_semibold().truncate().text_align(align).text_color(p.text);
+                        ui.text(&title).font(cpui::FontKind::Custom(0)).w_fill().text_size(24.0 * zoom).truncate().text_align(align).text_color(p.text);
                         ui.text(&artist).w_fill().text_size(14.0 * zoom).truncate().text_align(align).text_color(p.text_muted);
                     });
                     if !quality.is_empty() {
@@ -412,7 +409,7 @@ fn big_cover(ui: &mut Ui<'_>, image: Option<&crate::compat::Image>, side: f32) {
                     Some(bitmap) => {
                         ui.image(&bitmap).size(side, side);
                     }
-                    None => kit::icon(ui, icons::MUSIC, (side * 0.2).clamp(24.0, 72.0), p.text_dim),
+                    None => kit::icon(ui, icons::NARUTOMAKI, (side * 0.5).clamp(24.0, 240.0), p.text_dim),
                 });
         });
     COVER_TOP.set(outer.rect().y);

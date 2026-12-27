@@ -35,7 +35,7 @@ fn back(harness: &mut Harness<App>) {
 
 #[test]
 fn tabs_are_one_stop_and_the_arrow_keys_choose_among_them() {
-    let mut harness = harness(fixtures::settings_matcha);
+    let mut harness = harness(fixtures::settings_nori);
     harness.app.settings.theme = Theme::Light;
     harness.frame();
     let names: Vec<&str> = Theme::ALL.iter().map(|theme| theme.label()).collect();
@@ -139,7 +139,7 @@ fn a_toggle_says_whether_it_is_on_and_answers_to_space() {
 
 #[test]
 fn a_pressed_control_keeps_its_look_and_the_arrow_keys_go_on_from_it() {
-    let mut harness = harness(fixtures::settings_matcha);
+    let mut harness = harness(fixtures::settings_nori);
     harness.app.settings.theme = Theme::Light;
     harness.advance(Duration::from_secs(1));
     let away = (600.0, 740.0);
@@ -192,8 +192,8 @@ fn lyrics_go_on_from_the_playing_line_and_stay_one_stop() {
 
 #[test]
 fn alt_and_an_arrow_choose_nothing() {
-    let mut harness = harness(fixtures::settings_matcha);
-    go_to(&mut harness, Key::Tab, "Matcha");
+    let mut harness = harness(fixtures::settings_nori);
+    go_to(&mut harness, Key::Tab, "Nori");
     let before = harness.app.settings.theme_preset;
     for key in [Key::Left, Key::Right] {
         harness.shortcut(Shortcut::new(key).alt());
@@ -224,10 +224,10 @@ fn an_open_menu_keeps_the_keyboard_and_a_press_outside_gives_it_back() {
 
 #[test]
 fn pressing_a_control_that_is_cut_off_does_not_scroll() {
-    let mut harness = harness_at(fixtures::library_overflow, (1024.0, 600.0));
+    let mut harness = harness_at(fixtures::library_overflow, (1024.0, 624.0));
     // The lowest row whose dots are at the edge of the page.
-    let cut = keys(&mut harness).into_iter().rfind(|(key, rect)| key.starts_with("entry-more-") && rect.y + 4.0 < 574.0).unwrap();
-    assert!(cut.1.y + cut.1.h > 550.0, "{cut:?}");
+    let cut = keys(&mut harness).into_iter().rfind(|(key, rect)| key.starts_with("entry-more-") && rect.y + 4.0 < 598.0).unwrap();
+    assert!(cut.1.y + cut.1.h > 574.0, "{cut:?}");
     harness.click_at((cut.1.x + cut.1.w / 2.0, cut.1.y + 3.0));
     harness.advance(Duration::from_secs(1));
     assert!(harness.app.library_menu.is_some());

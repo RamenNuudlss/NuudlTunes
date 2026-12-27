@@ -81,7 +81,7 @@ fn theme_presets_persist_independently_of_existing_color_modes() {
         fs::write(paths.settings(), json).unwrap();
         let settings = load_settings(&paths);
         assert_eq!(settings.theme, Theme::Dark);
-        assert_eq!(settings.theme_preset, ThemePreset::Neutral);
+        assert_eq!(settings.theme_preset, ThemePreset::BlackGarlic);
     }
     let mut settings = load_settings(&paths);
     for preset in ThemePreset::ALL {
@@ -91,7 +91,7 @@ fn theme_presets_persist_independently_of_existing_color_modes() {
     }
 }
 
-/// A fresh Flacora data folder that cleans itself up on drop.
+/// A fresh NuudlTunes data folder that cleans itself up on drop.
 fn temp_root(name: &str) -> (tempfile::TempDir, Paths) {
     let dir = tempfile::Builder::new().prefix(&format!("flacora-test-{name}-")).tempdir().unwrap();
     let paths = Paths { root: dir.path().to_path_buf() };
@@ -489,4 +489,38 @@ fn the_volume_is_kept_and_stays_in_range() {
     assert_eq!(load_settings(&paths).volume, 1.0);
     fs::write(paths.settings(), r#"{"volume":7}"#).unwrap();
     assert_eq!(load_settings(&paths).volume, 1.0);
+}
+
+#[test]
+fn a_first_start_copies_what_flacora_kept_and_leaves_it_alone() {
+    let temp = tempfile::tempdir().unwrap();
+    let (old, new) = (temp.path().join("Flacora"), temp.path().join("NuudlTunes"));
+    assert_eq!(adopt(&old, &new), Ok(false), "Flacora was never used");
+    fs::create_dir_all(old.join("extensions/athena")).unwrap();
+    assert_eq!(adopt(&old, &new), Ok(false), "Flacora was never set up");
+    for (name, text) in [("settings.json", "{\"output\":\"D:/Music\"}"), ("extensions/athena/extension.json", "{}"), (".flacora.lock", "")] {
+        fs::write(old.join(name), text).unwrap();
+    }
+
+    assert_eq!(adopt(&old, &new), Ok(true));
+    assert_eq!(fs::read_to_string(new.join("settings.json")).unwrap(), "{\"output\":\"D:/Music\"}");
+    assert!(new.join("extensions/athena/extension.json").is_file() && !new.join(".flacora.lock").exists());
+    assert!(old.join("settings.json").is_file() && old.join(".flacora.lock").is_file(), "Flacora keeps its folder");
+    assert_eq!(fs::read_dir(temp.path()).unwrap().count(), 2, "nothing else is left behind");
+
+    // Later starts keep what was changed since.
+    fs::write(new.join("settings.json"), "{}").unwrap();
+    assert_eq!(adopt(&old, &new), Ok(false));
+    assert_eq!(fs::read_to_string(new.join("settings.json")).unwrap(), "{}");
+}
+
+#[test]
+fn a_flacora_theme_becomes_the_nearest_style() {
+    for style in ThemePreset::ALL {
+        assert_eq!(ThemePreset::from_key(style.key()), style);
+    }
+    for (theme, style) in [("butter", ThemePreset::Shoyu), ("stone", ThemePreset::Tonkotsu), ("matcha", ThemePreset::Nori), ("y2k", ThemePreset::Narutomaki)] {
+        assert_eq!(ThemePreset::from_key(theme), style);
+    }
+    assert_eq!(ThemePreset::from_key("neutral"), ThemePreset::default());
 }

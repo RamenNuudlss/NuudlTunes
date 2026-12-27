@@ -181,6 +181,10 @@ impl Image {
         }
     }
 
+    pub fn from_bitmap(bitmap: Bitmap) -> Image {
+        Image(Arc::new(Shared { slot: Mutex::new(Slot::Ready(bitmap)) }))
+    }
+
     pub fn bitmap(&self) -> Option<Bitmap> {
         match &*self.0.slot.lock().ok()? {
             Slot::Ready(bitmap) => Some(bitmap.clone()),
@@ -231,10 +235,6 @@ impl ImageCache {
         self.spawn(move || decode(&bytes))
     }
 
-    /// Renders an SVG at `size` logical pixels and `scale` physical pixels each.
-    pub fn svg(&self, bytes: &'static [u8], size: f32, scale: f32) -> Image {
-        self.spawn(move || render_svg(bytes, (size * scale).round() as u32))
-    }
 }
 
 pub fn decode(bytes: &[u8]) -> Result<Bitmap, String> {

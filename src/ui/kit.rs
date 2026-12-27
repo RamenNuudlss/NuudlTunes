@@ -67,7 +67,7 @@ pub fn take_keys() -> Vec<(String, Rect)> {
 
 /// The palette of the frame being built.
 pub fn pal() -> Palette {
-    PALETTE.with(|p| p.get()).unwrap_or_else(|| Palette::new(crate::preset::ThemePreset::Neutral, true))
+    PALETTE.with(|p| p.get()).unwrap_or_else(|| Palette::new(crate::preset::ThemePreset::BlackGarlic, true))
 }
 
 pub(super) fn set_palette(palette: Palette) {
@@ -409,7 +409,9 @@ pub fn glyph(ui: &Ui<'_>, glyph: Lucide, color: Color) -> Bitmap {
 fn button_text_color(variant: Variant) -> Color {
     let p = pal();
     match variant {
-        Variant::Primary | Variant::Danger => Color::hex(0xFFFFFF),
+        Variant::Primary => p.on_accent,
+        Variant::Danger if p.dark => Color::hex(0x2A0505),
+        Variant::Danger => Color::hex(0xFFFFFF),
         _ => p.text,
     }
 }
@@ -566,7 +568,7 @@ pub fn page_header(ui: &mut Ui<'_>, status: Option<&str>, actions: impl FnOnce(&
     let p = pal();
     ui.row().w_fill().px(page_side()).pt(theme::PAGE_TOP).pb(12).gap(10).items_center().children(|ui| {
         ui.row().w_fill().min_w(0).min_h(theme::CONTROL).items_center().children(|ui| {
-            ui.text(status).font_medium().text_color(p.text_muted).truncate();
+            display(ui, status, 20.0, p.text);
         });
         ui.row().gap(6).items_center().children(actions);
     });
@@ -582,16 +584,26 @@ pub fn page_scroll(ui: &mut Ui<'_>, left: f32, body: impl FnOnce(&mut Ui<'_>)) -
         .1
 }
 
-/// A small heading above a group, like Winc's settings sections.
-pub fn section_label(ui: &mut Ui<'_>, text: &str) {
-    let p = pal();
-    ui.text(text).text_sm().font_semibold().text_color(p.text_muted).truncate();
+/// Text in the display face, for names and titles.
+pub fn display(ui: &mut Ui<'_>, text: &str, size: f32, color: Color) {
+    ui.text(text).font(cpui::FontKind::Custom(0)).text_size(size).text_color(color).truncate().layout_priority(0.5);
 }
 
-/// A rounded group of rows on the island, separated by thin lines (see [`separator`]).
+/// A small heading above a group.
+pub fn section_label(ui: &mut Ui<'_>, text: &str) {
+    let p = pal();
+    ui.text(text).text_size(15).font_bold().text_color(p.text).truncate();
+}
+
+/// A list of rows between two lines, divided by thin ones (see [`separator`]).
 pub fn group<R>(ui: &mut Ui<'_>, f: impl FnOnce(&mut Ui<'_>) -> R) -> R {
     let p = pal();
-    ui.column().w_fill().max_h(1.0e6).bg(p.group).border(1, p.separator).rounded(theme::RADIUS_GROUP).overflow_hidden().children(f)
+    ui.column().w_fill().max_h(1.0e6).children(|ui| {
+        ui.row().w_fill().h(1).bg(p.separator).children(|_| {});
+        let result = f(ui);
+        ui.row().w_fill().h(1).bg(p.separator).children(|_| {});
+        result
+    })
 }
 
 /// Texts of different sizes side by side, such as a title and its count, on one baseline.
@@ -613,7 +625,7 @@ pub fn list_row<R>(ui: &mut Ui<'_>, f: impl FnOnce(&mut Ui<'_>) -> R) -> R {
 /// A line between two rows of a group.
 pub fn separator(ui: &mut Ui<'_>) {
     let p = pal();
-    ui.row().w_fill().h(1).mx(14).bg(p.separator).children(|_| {});
+    ui.row().w_fill().h(1).bg(p.separator).children(|_| {});
 }
 
 /// A title with a description under it, filling the row.
@@ -627,23 +639,19 @@ pub fn row_text(ui: &mut Ui<'_>, title: &str, detail: Option<&str>) {
     });
 }
 
-/// A small rounded label in a tone.
+/// A short fact in a tone, such as a quality.
 pub fn pill(ui: &mut Ui<'_>, text: &str, tone: Tone) {
-    let color = tone.color();
-    let bg = if tone == Tone::Neutral { pal().hover.mix(pal().group, 0.0) } else { color.alpha(0.14) };
-    let fg = if tone == Tone::Neutral { pal().text_muted } else { color };
-    ui.row().px(7).h(20).rounded(10).bg(bg).items_center().children(|ui| {
-        ui.text(text).text_size(11).font_medium().text_color(fg).truncate();
+    ui.row().h(20).items_center().children(|ui| {
+        ui.text(text).text_sm().font_medium().text_color(tone.color()).truncate();
     });
 }
 
-/// A pill with a leading icon.
+/// A [`pill`] with a leading icon.
 pub fn pill_icon(ui: &mut Ui<'_>, glyph: Lucide, text: &str, tone: Tone) {
     let color = tone.color();
-    let bg = color.alpha(if tone == Tone::Neutral { 0.1 } else { 0.14 });
-    ui.row().pl(5).pr(7).h(20).gap(4).rounded(10).bg(bg).items_center().children(|ui| {
-        icon(ui, glyph, 12.0, color);
-        ui.text(text).text_size(11).font_medium().text_color(color).truncate();
+    ui.row().h(20).gap(5).items_center().children(|ui| {
+        icon(ui, glyph, 14.0, color);
+        ui.text(text).text_sm().font_medium().text_color(color).truncate();
     });
 }
 
@@ -661,13 +669,13 @@ pub fn cover(ui: &mut Ui<'_>, image: Option<&Image>, size: f32) {
     let p = pal();
     match image.and_then(Image::bitmap) {
         Some(bitmap) => {
-            ui.row().size(size, size).rounded(theme::RADIUS_ROW).overflow_hidden().children(|ui| {
+            ui.row().size(size, size).children(|ui| {
                 ui.image(&bitmap).size(size, size);
             });
         }
         None => {
-            ui.row().size(size, size).rounded(theme::RADIUS_ROW).bg(p.hover).center().children(|ui| {
-                icon(ui, icons::MUSIC, (size * 0.42).clamp(12.0, 40.0), p.text_dim);
+            ui.row().size(size, size).bg(p.hover).center().children(|ui| {
+                icon(ui, icons::NARUTOMAKI, (size * 0.5).clamp(14.0, 96.0), p.text_dim);
             });
         }
     }
@@ -699,24 +707,23 @@ pub fn logo(ui: &mut Ui<'_>, image: Option<&Image>, size: f32) -> bool {
 pub fn empty(ui: &mut Ui<'_>, glyph: Lucide, title: &str, detail: &str, action: impl FnOnce(&mut Ui<'_>)) {
     let p = pal();
     ui.column().w_fill().min_h(260).py(36).center().gap(8).children(|ui| {
-        emblem(ui, Some(glyph), p.group, p.text_muted);
-        ui.text(title).text_size(15).font_semibold().text_color(p.text);
+        emblem(ui, Some(glyph), p.group, p.accent);
+        display(ui, title, 22.0, p.text);
         if !detail.is_empty() {
             ui.column().max_w(440).children(|ui| {
-                ui.text(detail).text_sm().text_color(p.text_muted).text_align(cpui::Align::Center);
+                ui.text(detail).text_color(p.text_muted).text_align(cpui::Align::Center);
             });
         }
-        ui.row().gap(8).mt(6).children(action);
+        ui.row().gap(8).mt(10).children(action);
     });
 }
 
-/// The framed icon above an empty page's or drop zone's title. `None` shows a spinner.
+/// The icon above an empty page's or drop zone's title. `None` shows a spinner.
 pub fn emblem(ui: &mut Ui<'_>, glyph: Option<Lucide>, bg: Color, color: Color) {
-    let p = pal();
-    ui.row().size(48, 48).rounded(theme::RADIUS_ISLAND).bg(bg).border(1, p.separator).center().children(|ui| match glyph {
-        Some(glyph) => icon(ui, glyph, 22.0, color),
+    ui.row().size(56, 56).bg(bg).center().children(|ui| match glyph {
+        Some(glyph) => icon(ui, glyph, 40.0, color),
         None => {
-            ui.spinner().size(20);
+            ui.spinner().size(28);
         }
     });
 }
@@ -850,7 +857,7 @@ pub fn text_field(ui: &mut Ui<'_>, key: &str, edit: &mut TextEdit, placeholder: 
     response
 }
 
-/// Winc-style tabs: the current one raised with an accent tint, the others flat. `name` says what
+/// Tabs: the current one in reversed colours, the others plain text. `name` says what
 /// they choose.
 pub fn tabs<V: PartialEq + Clone>(ui: &mut Ui<'_>, key: &str, name: &str, value: &mut V, items: &[(V, &str)]) -> bool {
     let p = pal();
@@ -870,11 +877,10 @@ pub fn tabs<V: PartialEq + Clone>(ui: &mut Ui<'_>, key: &str, name: &str, value:
                             .px(12)
                             .rounded(theme::RADIUS_GROUP)
                             .items_center()
-                            .when(on, |c| c.bg(p.tab_fill).border(1, p.tab_edge))
-                            .when(!on, |c| c.border(1, p.separator))
+                            .when(on, |c| c.bg(p.text))
                             .hover(|s| if on { s } else { s.bg(p.press) });
                         press(area, As::Choice(on), theme::RADIUS_GROUP, *label, |ui| {
-                            ui.text(*label).text_sm().font_medium().text_color(if on { p.text } else { p.text_muted });
+                            ui.text(*label).text_sm().font_medium().text_color(if on { p.card } else { p.text_muted });
                         })
                     });
                     mark(format_args!("{key}/segment{i}"), &response);
@@ -926,15 +932,14 @@ fn chip_response(ui: &mut Ui<'_>, key: &str, label: &str, lead: Option<&Bitmap>,
             .gap(6)
             .rounded(theme::RADIUS_GROUP)
             .items_center()
-            .when(on, |c| c.bg(p.tab_fill).border(1, p.tab_edge))
-            .when(!on, |c| c.border(1, p.separator))
+            .when(on, |c| c.bg(p.text))
             .hover(|st| if on { st } else { st.bg(p.press) });
         press(area, chip_kind(on), theme::RADIUS_GROUP, label, |ui| {
             if let Some(lead) = lead {
                 ui.image(lead).size(14, 14);
             }
             if named {
-                ui.text(label).text_sm().font_medium().text_color(if on { p.text } else { p.text_muted });
+                ui.text(label).text_sm().font_medium().text_color(if on { p.card } else { p.text_muted });
             }
         })
     })
@@ -973,13 +978,32 @@ pub fn clock(seconds: f32) -> String {
     if hours > 0 { format!("{hours}:{minutes:02}:{seconds:02}") } else { format!("{minutes}:{seconds:02}") }
 }
 
-/// A thin progress bar; `None` while the length is unknown.
+/// Progress as a noodle that fills up; a plain moving bar while the length is unknown (`None`).
 pub fn progress(ui: &mut Ui<'_>, fraction: Option<f32>) {
-    // The track uses `muted`, which is the group colour progress bars usually sit on.
     let p = pal();
-    let track = cpui::Theme { muted: p.border, ..ui.theme() };
-    ui.with_theme(track, |ui| {
-        ui.progress(fraction.map(|f| f64::from(f.clamp(0.0, 1.0))));
+    let Some(fraction) = fraction.map(|f| f.clamp(0.0, 1.0)) else {
+        let track = cpui::Theme { muted: p.border, ..ui.theme() };
+        ui.with_theme(track, |ui| {
+            ui.progress(None);
+        });
+        return;
+    };
+    const HEIGHT: f32 = 9.0;
+    let width = ui.available_width().max(8.0).floor();
+    let clear = p.text.alpha(0.0);
+    ui.row().w_fill().h(HEIGHT).items_center().children(|ui| {
+        let (rest, done) = (icons::noodle(ui, width, HEIGHT, p.border), icons::noodle(ui, width, HEIGHT, p.accent));
+        ui.row().absolute().left(0).top(0).size(width, HEIGHT).children(|ui| {
+            ui.image(&rest).size(width, HEIGHT);
+        });
+        ui.row().absolute().left(0).top(0).w(width * fraction).h(HEIGHT).overflow_hidden().children(|ui| {
+            ui.image(&done).size(width, HEIGHT);
+        });
+        // Unseen, for screen readers.
+        let unseen = cpui::Theme { muted: clear, accent: clear, ..ui.theme() };
+        ui.with_theme(unseen, |ui| {
+            ui.progress(Some(f64::from(fraction)));
+        });
     });
 }
 

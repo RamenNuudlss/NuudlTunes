@@ -131,3 +131,16 @@ fn artists_are_followed_from_their_menu_and_listed_on_their_page() {
     click_key(&mut harness, "artists-browse");
     assert_eq!(harness.app.page, crate::app::Page::Catalog);
 }
+
+#[test]
+fn escape_closes_the_dialogs_for_good() {
+    for scene in [fixtures::plex_connect, fixtures::plex_review] {
+        let mut harness = harness(scene);
+        harness.advance(std::time::Duration::from_millis(500));
+        assert!(harness.app.plex.open || harness.app.plex.review.is_some());
+        harness.key(cpui::Key::Escape);
+        harness.advance(std::time::Duration::from_millis(500));
+        assert!(!harness.app.plex.open && harness.app.plex.review.is_none());
+        assert!(!has_key(&mut harness, "plex-close") && !has_key(&mut harness, "plex-review-go"));
+    }
+}

@@ -119,7 +119,7 @@ pub(super) fn filters(s: &App, ui: &mut Ui<'_>, acts: &mut Acts) {
 /// One line of cover tiles.
 pub(super) fn grid_row(s: &App, ui: &mut Ui<'_>, acts: &mut Acts, indices: &[usize], columns: usize, tile: f32) {
     let p = pal();
-    let art = (tile - 20.0).max(60.0);
+    let art = tile.max(60.0);
     ui.column().w_fill().px(kit::page_side()).pb(super::GAP).children(|ui| {
         ui.grid_cols(columns as u32).w_fill().gap(super::GAP).children(|ui| {
             for &index in indices {
@@ -134,20 +134,18 @@ pub(super) fn grid_row(s: &App, ui: &mut Ui<'_>, acts: &mut Acts, indices: &[usi
                     let area = ui
                         .column()
                         .w_fill()
-                        .p(10)
-                        .gap(3)
-                        .rounded(theme::RADIUS_GROUP)
-                        .bg(if selected { p.selected } else { p.group })
-                        .border(1, if selected { p.accent.alpha(0.5) } else { p.separator })
-                        .hover(|st| st.bg(if selected { p.selected } else { p.press_over(p.group) }));
+                        .gap(3);
                     kit::press(area, what, theme::RADIUS_GROUP, &name, |ui| {
-                        ui.row().w_fill().pb(5).center().children(|ui| {
+                        ui.row().w_fill().pb(5).children(|ui| {
                             kit::cover(ui, s.image(e.cover.as_deref()), art);
+                            if selected {
+                                ui.row().absolute().left(0).top(0).size(art, art).border(4, p.accent).children(|_| {});
+                            }
                         });
-                        ui.text(&e.title).font_medium().text_color(p.text).truncate();
+                        ui.text(&e.title).font_bold().text_color(p.text).truncate();
                         ui.text(&e.artist).text_sm().text_color(p.text_muted).truncate();
                         let quality = if missing { "Missing" } else { e.quality.as_str() };
-                        ui.text(quality).text_size(11).text_color(if missing { p.warning } else { p.text_dim }).truncate();
+                        ui.text(quality).text_sm().text_color(if missing { p.warning } else { p.text_dim }).truncate();
                     })
                 });
                 crate::ui::kit::tip(ui, &response, &name);

@@ -1,5 +1,5 @@
 name: Feature request
-description: Suggest a change to Flacora.
+description: Suggest a change to NuudlTunes.
 labels: [enhancement]
 body:
   - type: textarea

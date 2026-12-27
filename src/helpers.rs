@@ -214,7 +214,7 @@ pub fn install(paths: &Paths, helper: Helper, build: &Build, mut progress: impl 
         .tempdir_in(&root).map_err(|e| fail(&e))?;
     let client = Client::builder()
         .https_only(true)
-        .user_agent(concat!("Flacora/", env!("CARGO_PKG_VERSION")))
+        .user_agent(concat!("NuudlTunes/", env!("CARGO_PKG_VERSION")))
         .connect_timeout(Duration::from_secs(30))
         .timeout(Duration::from_secs(60 * 60))
         .build()
@@ -254,7 +254,7 @@ fn download(client: &Client, asset: &Asset, file: &mut File, progress: impl FnMu
     file.sync_all().map_err(|e| e.to_string())
 }
 
-fn copy_verified(mut reader: impl Read, asset: &Asset, file: &mut impl Write, mut progress: impl FnMut(u64)) -> Result<(), String> {
+pub(crate) fn copy_verified(mut reader: impl Read, asset: &Asset, file: &mut impl Write, mut progress: impl FnMut(u64)) -> Result<(), String> {
     let mut hasher = Sha256::new();
     let mut buffer = vec![0; 1 << 16];
     let mut done = 0u64;

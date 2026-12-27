@@ -19,7 +19,7 @@ const MAX_FEED_SECTIONS: usize = 32;
 const CATALOG_TIMEOUT: Duration = Duration::from_secs(45);
 static ARTWORK_CLIENT: LazyLock<Option<Client>> = LazyLock::new(|| {
     Client::builder().https_only(true).timeout(Duration::from_secs(10))
-        .user_agent(concat!("Flacora/", env!("CARGO_PKG_VERSION"))).build().ok()
+        .user_agent(concat!("NuudlTunes/", env!("CARGO_PKG_VERSION"))).build().ok()
 });
 
 use crate::track_links;
@@ -492,6 +492,11 @@ impl Catalog {
         self.shelf.updates = None;
         self.shelf.cursors.clear();
         self.result.is_none().then(|| view.request.clone())
+    }
+
+    /// Has `url` show `image`, for scenes.
+    pub fn show_artwork(&mut self, url: &str, image: Image) {
+        self.artwork.insert(url.to_owned(), Some(image));
     }
 
     pub fn artwork(&self, url: &str) -> Option<&Image> {

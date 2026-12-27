@@ -15,9 +15,11 @@ use cpui::{Bitmap, Response, Sizing, Ui};
 use std::collections::BTreeMap;
 
 /// Width of a card in a feed shelf.
-const TILE: f32 = 150.0;
+const TILE: f32 = 184.0;
 /// Smallest column of the album and artist grids.
-const GRID_MIN: f32 = 150.0;
+const GRID_MIN: f32 = 184.0;
+/// Space between covers.
+const GRID_GAP: f32 = 22.0;
 /// Cover size in list rows.
 const ROW_ART: f32 = theme::LEAD;
 
@@ -116,7 +118,6 @@ fn body(s: &mut App, ui: &mut Ui<'_>, tx: &mut Tx) {
 
 /// The search field, Go and Saved, then the provider choices.
 fn controls(s: &mut App, ui: &mut Ui<'_>) {
-    let p = pal();
     let providers: Vec<(String, String, Option<Bitmap>)> = s
         .catalog_providers()
         .map(|provider| {
@@ -129,7 +130,7 @@ fn controls(s: &mut App, ui: &mut Ui<'_>) {
     let can_submit = !s.catalog.input.text.trim().is_empty() && s.importing == 0;
     let (mut submit, mut pick, mut saved) = (false, None, false);
     ui.key("catalog-controls", |ui| {
-        ui.column().w_fill().gap(10).px(12).py(10).bg(p.group).border(1, p.separator).rounded(theme::RADIUS_GROUP).children(|ui| {
+        ui.column().w_fill().gap(12).pt(6).children(|ui| {
             ui.row().w_fill().gap(8).items_center().children(|ui| {
                 let field = kit::text_field(ui, "catalog-input", &mut s.catalog.input, "Search or Paste a Music Link…", Some(icons::SEARCH));
                 if field.submitted() && can_submit {
@@ -309,7 +310,7 @@ fn skeleton(ui: &mut Ui<'_>, loading: Loading) {
                 Loading::Search => {
                     skeleton_section(ui, |ui| skeleton_rows(ui, 3));
                     skeleton_section(ui, |ui| {
-                        ui.grid(GRID_MIN).w_fill().gap(10).children(|ui| {
+                        ui.grid(GRID_MIN).w_fill().gap(GRID_GAP).children(|ui| {
                             for _ in 0..4 {
                                 skeleton_card(ui, None);
                             }
@@ -332,15 +333,10 @@ fn skeleton_section(ui: &mut Ui<'_>, content: impl FnOnce(&mut Ui<'_>)) {
 
 /// A card as [`card`] draws it: square art, a title and a detail line.
 fn skeleton_card(ui: &mut Ui<'_>, width: Option<f32>) {
-    let p = pal();
     ui.column()
         .when_some(width, |c, w| c.w(w))
         .when(width.is_none(), |c| c.w_fill())
-        .p(8)
-        .gap(6)
-        .rounded(theme::RADIUS_GROUP)
-        .bg(p.group)
-        .border(1, p.separator)
+        .gap(7)
         .children(|ui| {
             // A skeleton keeps one line's height; the square comes from its container.
             ui.row().w_fill().aspect_ratio(1.0).max_h(1.0e6).children(|ui| {
@@ -390,17 +386,17 @@ fn results(s: &mut App, ui: &mut Ui<'_>, tx: &mut Tx, result: &ResultPage) {
     ui.key("catalog-result-page", |ui| {
         ui.column().w_fill().gap(14).children(|ui| {
             // Header: cover, title, counts and selection actions.
-            ui.row().w_fill().min_h(theme::CONTROL).gap(12).items_center().children(|ui| {
+            ui.row().w_fill().min_h(theme::CONTROL).gap(20).items_center().children(|ui| {
                 if let Some((url, image)) = &cover {
-                    let r = art(ui, "catalog-cover", image.as_ref(), icons::DISC, 56.0, false);
+                    let r = art(ui, "catalog-cover", image.as_ref(), icons::NARUTOMAKI, if artist.is_some() { 148.0 } else { 88.0 }, false);
                     if image.is_none() {
                         want_art(ui, &r, url, 0, &mut intents);
                     }
                 }
                 ui.row().w_fill().layout_priority(0.5).children(|ui| {
-                    kit::on_baseline(ui, |ui| {
-                        ui.text(&result.title).text_size(16).font_semibold().text_color(p.text).truncate().layout_priority(0.5);
-                        ui.text(count_label(result)).text_sm().text_color(p.text_muted);
+                    ui.column().w_fill().min_w(0).gap(4).children(|ui| {
+                        kit::display(ui, &result.title, if artist.is_some() { 38.0 } else { 26.0 }, p.text);
+                        ui.text(count_label(result)).text_color(p.text_muted);
                     });
                 });
                 if let Some(url) = &artist {
@@ -530,8 +526,7 @@ fn count_label(result: &ResultPage) -> String {
 
 fn item_icon(kind: Kind) -> Lucide {
     match kind {
-        Kind::Track => icons::MUSIC,
-        Kind::Album => icons::DISC,
+        Kind::Track | Kind::Album => icons::NARUTOMAKI,
         Kind::Playlist => icons::LIST_MUSIC,
         Kind::Artist => icons::USER_ROUND,
     }
@@ -541,7 +536,7 @@ fn item_icon(kind: Kind) -> Lucide {
 fn art(ui: &mut Ui<'_>, key: &str, image: Option<&Image>, glyph: Lucide, size: f32, round: bool) -> Response {
     let p = pal();
     let bitmap = image.and_then(Image::bitmap);
-    let radius = if round { size / 2.0 } else { theme::RADIUS_ROW };
+    let radius = if round { size / 2.0 } else { 0.0 };
     let response = ui.key(key, |ui| {
         ui.row()
             .size(size, size)
@@ -553,7 +548,7 @@ fn art(ui: &mut Ui<'_>, key: &str, image: Option<&Image>, glyph: Lucide, size: f
                 Some(bitmap) => {
                     ui.image(bitmap).size(size, size);
                 }
-                None => kit::icon(ui, glyph, (size * 0.4).clamp(12.0, 44.0), p.text_dim),
+                None => kit::icon(ui, glyph, (size * 0.46).clamp(12.0, 80.0), p.text_dim),
             })
             .1
     });
@@ -634,7 +629,7 @@ fn by_kind(s: &App, ui: &mut Ui<'_>, result: &ResultPage, only: Option<Kind>, in
                         });
                     });
                 } else {
-                    ui.grid(GRID_MIN).w_fill().gap(10).children(|ui| {
+                    ui.grid(GRID_MIN).w_fill().gap(GRID_GAP).children(|ui| {
                         for (index, item) in &items {
                             ui.key(item.url.as_str(), |ui| {
                                 card(s, ui, &format!("catalog-item-{index}"), *index, item, None, intents);
@@ -703,17 +698,28 @@ fn is_shown(ui: &Ui<'_>, response: &Response) -> bool {
     rect.w > 0.0 && rect.x < w && rect.right() > 0.0 && rect.y < h && rect.bottom() > 0.0
 }
 
+/// The part of an album that Plex has, as a bar along the foot of its cover.
+fn owned_bar(s: &App, ui: &mut Ui<'_>, item: &Item) {
+    let p = pal();
+    let share = s.album_coverage(item).map_or(0.0, |found| found.same as f32 / found.total.max(1) as f32);
+    ui.row().w_fill().h(5).bg(p.border).children(|ui| {
+        if share > 0.0 {
+            ui.row().w(Sizing::Percent(share)).h(5).bg(p.accent).children(|_| {});
+        }
+    });
+}
+
 /// How much of an album is in Plex, in a line that keeps its height so cards do not jump.
 fn in_plex(s: &App, ui: &mut Ui<'_>, item: &Item) {
     ui.row().h(20).items_center().children(|ui| match s.album_coverage(item) {
-        Some(found) if found.same == found.total => kit::pill_icon(ui, icons::CIRCLE_CHECK, "In Plex", Tone::Success),
-        Some(found) if found.same > 0 => kit::pill(ui, &format!("{} of {} in Plex", found.same, found.total), Tone::Warning),
+        Some(found) if found.same == found.total => kit::pill(ui, "In Plex", Tone::Accent),
+        Some(found) if found.same > 0 => kit::pill(ui, &format!("{} of {} in Plex", found.same, found.total), Tone::Accent),
         Some(found) if found.close > 0 => kit::pill(ui, &format!("{} Other Version{}", found.close, if found.close == 1 { "" } else { "s" }), Tone::Neutral),
         Some(_) => {
-            ui.text("Not in Plex").text_size(11).text_color(pal().text_dim);
+            ui.text("Not in Plex").text_sm().text_color(pal().text_dim);
         }
         None if s.catalog.on_artist_page() && s.catalog.count_pending(&item.url) => {
-            ui.text("Checking Plex…").text_size(11).text_color(pal().text_dim);
+            ui.text("Checking Plex…").text_sm().text_color(pal().text_dim);
         }
         // Without its track list, only the album's name can be looked up.
         None => {
@@ -741,32 +747,36 @@ fn card(s: &App, ui: &mut Ui<'_>, key: &str, index: usize, item: &Item, width: O
             .column()
             .when_some(width, |c, w| c.w(w))
             .when(width.is_none(), |c| c.w_fill())
-            .p(8)
-            .gap(6)
-            .rounded(theme::RADIUS_GROUP)
-            .bg(p.group)
-            .border(1, if selected { p.accent } else { p.separator })
-            .hover(|st| st.bg(p.press_over(p.group)));
-        kit::press(area, what, theme::RADIUS_GROUP, format_args!("{}, {detail}", item.title), |ui| {
+            .gap(3);
+        let round_corner = if round { 999.0 } else { 0.0 };
+        kit::press(area, what, theme::RADIUS_ROW, format_args!("{}, {detail}", item.title), |ui| {
             let r = ui
                 .row()
                 .w_fill()
                 .aspect_ratio(1.0)
-                .rounded(if round { 999.0 } else { theme::RADIUS_ROW })
+                .rounded(round_corner)
                 .max_h(1.0e6)
                 .overflow_hidden()
                 .bg(p.hover)
+                .hover(|st| st.bg(p.press))
                 .center()
                 .children_with_response(|ui| match &bitmap {
                     Some(bitmap) => {
                         ui.image(bitmap).size(Sizing::Percent(1.0), Sizing::Percent(1.0));
                     }
-                    None => kit::icon(ui, item_icon(item.kind), 34.0, p.text_dim),
+                    None => kit::icon(ui, item_icon(item.kind), 72.0, p.text_dim),
                 })
                 .1;
+            if selected {
+                // Over the art, so choosing a cover does not move it.
+                ui.row().absolute().left(0).top(0).size(r.rect().w, r.rect().h).rounded(round_corner).border(4, p.accent).children(|_| {});
+            }
             art_response = Some(r);
-            ui.row().w_fill().gap(4).items_center().children(|ui| {
-                ui.text(&item.title).font_medium().text_color(p.text).truncate().w_fill();
+            if item.kind == Kind::Album && s.plex.connected() {
+                owned_bar(s, ui, item);
+            }
+            ui.row().w_fill().pt(4).gap(4).items_center().children(|ui| {
+                ui.text(&item.title).font_bold().text_color(p.text).truncate().w_fill();
                 if selected {
                     kit::icon(ui, icons::CIRCLE_CHECK, 14.0, p.accent);
                 }
@@ -827,7 +837,7 @@ fn feed(s: &App, ui: &mut Ui<'_>, result: &ResultPage, intents: &mut Vec<Intent>
                     }
                 });
                 let (_, area) = ui.scroll().flex_row().w_fill().children_with_response(|ui| {
-                    ui.row().gap(10).pb(6).children(|ui| {
+                    ui.row().gap(GRID_GAP).pb(6).children(|ui| {
                         for (item_index, (i, item)) in items.iter().enumerate() {
                             card(s, ui, &format!("catalog-feed-item-{index}-{item_index}"), *i, item, Some(TILE), intents);
                         }

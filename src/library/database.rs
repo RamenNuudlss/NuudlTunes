@@ -96,7 +96,7 @@ impl Database {
             .map_err(|e| e.to_string())?;
         if expected != actual {
             return Err(
-                "Another window changed the library. Reopen Flacora before editing again.".into(),
+                "Another window changed the library. Reopen NuudlTunes before editing again.".into(),
             );
         }
         write(&tx, entries).map_err(|e| e.to_string())?;

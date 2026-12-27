@@ -1,10 +1,11 @@
-//! Embeds Flacora's icon and third-party notices in the Windows executable.
+//! Embeds the app's icon and third-party notices in the Windows executable.
 //! The window and taskbar icon is set at runtime through `cpui::Options::icon`.
 
-const NOTICES: [(&str, &str); 4] = [
+const NOTICES: [(&str, &str); 5] = [
     ("CPUI_LICENSE", "assets/licenses/CPUI-LICENSE.txt"),
     ("CPUI_NOTICE", "assets/licenses/CPUI-NOTICE.txt"),
-    ("FIGTREE_LICENSE", "assets/licenses/Figtree-OFL.txt"),
+    ("DELA_GOTHIC_ONE_LICENSE", "assets/licenses/DelaGothicOne-OFL.txt"),
+    ("MPLUS2_LICENSE", "assets/licenses/MPLUS2-OFL.txt"),
     ("LUCIDE_LICENSE", "assets/licenses/Lucide-LICENSE.txt"),
 ];
 

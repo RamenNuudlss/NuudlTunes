@@ -523,7 +523,7 @@ fn title_case_label(label: &str) -> String {
 /// A service's logo and name in a small neutral pill.
 fn service_pill(ui: &mut Ui<'_>, logo: Option<&Image>, name: &str) {
     let p = pal();
-    ui.row().pl(5).pr(7).h(20).gap(4).rounded(10).bg(p.hover).items_center().children(|ui| {
+    ui.row().pl(5).pr(7).h(20).gap(4).rounded(theme::RADIUS_ROW).bg(p.hover).items_center().children(|ui| {
         if !kit::logo(ui, logo, 12.0) {
             kit::icon(ui, icons::LINK, 12.0, p.text_muted);
         }

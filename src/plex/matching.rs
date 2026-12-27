@@ -22,7 +22,7 @@ pub struct Track {
     pub track_artist: String,
     pub album: String,
     pub duration_ms: u64,
-    /// Downloaded by Flacora and not seen in Plex yet.
+    /// Downloaded by NuudlTunes and not seen in Plex yet.
     #[serde(skip)]
     pub local: bool,
 }

@@ -68,9 +68,6 @@ pub(super) fn dialogs(s: &mut App, ui: &mut Ui<'_>) {
 
 fn connect(s: &mut App, ui: &mut Ui<'_>) {
     const KEY: &str = "plex-connect";
-    if s.plex.open && ui.dialog_dismissed(KEY) {
-        s.close_plex();
-    }
     kit::sync_dialog(ui, KEY, s.plex.open);
     let (mut go, mut close, mut disconnect, mut help, mut choice) = (false, false, false, false, None);
     ui.dialog(KEY).title("Connect Plex").children(|ui| {
@@ -79,7 +76,7 @@ fn connect(s: &mut App, ui: &mut Ui<'_>) {
         }
         let p = pal();
         ui.column().w_fill().gap(12).children(|ui| {
-            ui.text("Flacora reads the track list of your music library and warns you before downloading a song you already have. It never changes anything in Plex.")
+            ui.text("NuudlTunes reads the track list of your music library and warns you before downloading a song you already have. It never changes anything in Plex.")
                 .text_sm()
                 .text_color(p.text_muted);
             if let Some((_, libraries)) = &s.plex.choices {
@@ -104,7 +101,7 @@ fn connect(s: &mut App, ui: &mut Ui<'_>) {
                     s.plex.token.focused = field.focused();
                     kit::mark("plex-token", &field);
                     go |= field.submitted();
-                    ui.text("The token is saved unencrypted in Flacora's data folder on this computer and is only sent to this server.").text_sm().text_color(p.text_dim);
+                    ui.text("The token is saved unencrypted in NuudlTunes's data folder on this computer and is only sent to this server.").text_sm().text_color(p.text_dim);
                 });
             }
             if let Some(error) = &s.plex.error {
@@ -129,6 +126,7 @@ fn connect(s: &mut App, ui: &mut Ui<'_>) {
             });
         });
     });
+    close |= s.plex.open && ui.dialog_dismissed(KEY);
     if help {
         s.open(TOKEN_HELP);
     }
@@ -145,9 +143,6 @@ fn connect(s: &mut App, ui: &mut Ui<'_>) {
 
 fn review(s: &mut App, ui: &mut Ui<'_>) {
     const KEY: &str = "plex-review";
-    if s.plex.review.is_some() && ui.dialog_dismissed(KEY) {
-        s.plex.review = None;
-    }
     kit::sync_dialog(ui, KEY, s.plex.review.is_some());
     let (mut go, mut cancel) = (false, false);
     ui.dialog(KEY).title("Already in Plex?").children(|ui| {
@@ -187,6 +182,7 @@ fn review(s: &mut App, ui: &mut Ui<'_>) {
             });
         });
     });
+    cancel |= s.plex.review.is_some() && ui.dialog_dismissed(KEY);
     if go {
         s.finish_plex_review();
     } else if cancel {

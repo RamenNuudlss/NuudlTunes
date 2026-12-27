@@ -9,6 +9,7 @@ mod settings;
 mod plex;
 mod shell;
 mod support;
+mod update;
 
 use super::close_request;
 use crate::app::{App, ConfirmAction, Page};
@@ -37,7 +38,7 @@ fn sidebar_links_switch_pages() {
         ("Verifier", Page::FlacChecker),
         ("Artists", Page::Artists),
         ("Settings", Page::Settings),
-        ("Catalog", Page::Catalog),
+        ("Browse", Page::Catalog),
         ("Downloads", Page::Downloads),
     ] {
         harness.click(Role::Link, label);
@@ -771,7 +772,7 @@ fn back_leaves_the_saved_shelf_and_keeps_the_open_collection() {
     click_key(&mut harness, "go-next");
     assert!(harness.app.catalog.shelf.open);
     // The sidebar's Catalog leaves the shelf too.
-    harness.click(Role::Link, "Catalog");
+    harness.click(Role::Link, "Browse");
     assert!(!harness.app.catalog.shelf.open);
 }
 
@@ -889,7 +890,7 @@ fn catalog_platforms_stay_on_one_line() {
     crate::HEADLESS.store(true, Ordering::Relaxed);
     let mut widths = Vec::new();
     // The smallest window holds all names; one narrower keeps only the chosen platform's.
-    for window in [1024, 860] {
+    for window in [1024, 640] {
         let mut app = App::default();
         fixtures::catalog_platforms(&mut app);
         let mut harness = Harness::with(Setup::new().size(window, 600), app);

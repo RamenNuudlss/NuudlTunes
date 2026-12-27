@@ -27,7 +27,7 @@ pub(super) fn panel(s: &mut App, ui: &mut Ui<'_>) {
                 if open {
                     gap(ui);
                     kit::group_row(ui, |ui| {
-                        kit::row_text(ui, "Start Queue at Local Time", Some("YYYY-MM-DD HH:MM. Keep Flacora open until then."));
+                        kit::row_text(ui, "Start Queue at Local Time", Some("YYYY-MM-DD HH:MM. Keep NuudlTunes open until then."));
                         ui.column().w(170).children(|ui| {
                             let field = kit::text_field(ui, "schedule-time", &mut s.automation.date, "YYYY-MM-DD HH:MM", Some(icons::CLOCK));
                             if field.submitted() {

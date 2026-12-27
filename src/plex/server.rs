@@ -126,7 +126,7 @@ pub fn address(typed: &str) -> Result<String, String> {
 
 fn client(config: &Config) -> Result<Client, String> {
     let mut builder = Client::builder()
-        .user_agent(concat!("Flacora/", env!("CARGO_PKG_VERSION")))
+        .user_agent(concat!("NuudlTunes/", env!("CARGO_PKG_VERSION")))
         // A redirect could carry the token to another server.
         .redirect(reqwest::redirect::Policy::none())
         .connect_timeout(Duration::from_secs(10))
@@ -144,8 +144,8 @@ fn get<T: DeserializeOwned>(client: &Client, config: &Config, path: &str, query:
         .get(format!("{}{path}", config.server))
         .query(query)
         .header("X-Plex-Token", token)
-        .header("X-Plex-Client-Identifier", "flacora-plex-library")
-        .header("X-Plex-Product", "Flacora")
+        .header("X-Plex-Client-Identifier", "nuudltunes-plex-library")
+        .header("X-Plex-Product", "NuudlTunes")
         .header(reqwest::header::ACCEPT, "application/json")
         .send()
         .map_err(|e| {

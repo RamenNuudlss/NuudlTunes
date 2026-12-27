@@ -21,18 +21,18 @@ pub struct Paths {
 }
 
 impl Paths {
-    /// `FLACORA_HOME`, else the platform's per-user data folder.
+    /// `NUUDLTUNES_HOME`, else the platform's per-user data folder.
     pub fn detect() -> Paths {
         let var = |name: &str| std::env::var_os(name).filter(|v| !v.is_empty()).map(PathBuf::from);
-        let root = var("FLACORA_HOME").unwrap_or_else(|| {
+        let root = var("NUUDLTUNES_HOME").unwrap_or_else(|| {
             if cfg!(windows) {
-                var("LOCALAPPDATA").map(|p| p.join("Flacora"))
+                var("LOCALAPPDATA").map(|p| p.join("NuudlTunes"))
             } else if cfg!(target_os = "macos") {
-                var("HOME").map(|p| p.join("Library/Application Support/Flacora"))
+                var("HOME").map(|p| p.join("Library/Application Support/NuudlTunes"))
             } else {
-                var("XDG_DATA_HOME").or_else(|| var("HOME").map(|p| p.join(".local/share"))).map(|p| p.join("flacora"))
+                var("XDG_DATA_HOME").or_else(|| var("HOME").map(|p| p.join(".local/share"))).map(|p| p.join("nuudltunes"))
             }
-            .unwrap_or_else(|| PathBuf::from("flacora-data"))
+            .unwrap_or_else(|| PathBuf::from("nuudltunes-data"))
         });
         Paths { root }
     }
@@ -75,6 +75,63 @@ impl Paths {
     fn lock_file(&self) -> PathBuf {
         self.root.join(".flacora.lock")
     }
+}
+
+/// Flacora's data folder, when it is where Flacora keeps it.
+fn flacora_root() -> Option<PathBuf> {
+    let var = |name: &str| std::env::var_os(name).filter(|v| !v.is_empty()).map(PathBuf::from);
+    if cfg!(windows) {
+        var("LOCALAPPDATA").map(|p| p.join("Flacora"))
+    } else if cfg!(target_os = "macos") {
+        var("HOME").map(|p| p.join("Library/Application Support/Flacora"))
+    } else {
+        var("XDG_DATA_HOME").or_else(|| var("HOME").map(|p| p.join(".local/share"))).map(|p| p.join("flacora"))
+    }
+}
+
+/// On the first start, brings over a copy of Flacora's settings, library, queue and extensions.
+/// Flacora's own folder is only read.
+pub fn adopt_flacora(paths: &Paths) -> Result<bool, String> {
+    if std::env::var_os("NUUDLTUNES_HOME").is_some() {
+        return Ok(false);
+    }
+    match flacora_root() {
+        Some(old) => adopt(&old, &paths.root),
+        None => Ok(false),
+    }
+}
+
+fn adopt(old: &Path, new: &Path) -> Result<bool, String> {
+    if new.exists() || !old.join("settings.json").is_file() {
+        return Ok(false);
+    }
+    let parent = new.parent().ok_or("The data folder has no parent.")?;
+    // Copied beside it first, so a copy that breaks off never counts as done.
+    let staging = tempfile::Builder::new().prefix(".nuudltunes-import-").tempdir_in(parent).map_err(|e| e.to_string())?;
+    copy_folder(old, staging.path()).map_err(|e| e.to_string())?;
+    let copied = staging.keep();
+    fs::rename(&copied, new).map_err(|e| {
+        let _ = fs::remove_dir_all(&copied);
+        e.to_string()
+    })?;
+    Ok(true)
+}
+
+fn copy_folder(from: &Path, to: &Path) -> std::io::Result<()> {
+    fs::create_dir_all(to)?;
+    for entry in fs::read_dir(from)? {
+        let entry = entry?;
+        let (kind, name) = (entry.file_type()?, entry.file_name());
+        if name == ".flacora.lock" {
+            continue;
+        }
+        if kind.is_dir() {
+            copy_folder(&entry.path(), &to.join(name))?;
+        } else if kind.is_file() {
+            fs::copy(entry.path(), to.join(name))?;
+        }
+    }
+    Ok(())
 }
 
 /// Runs a filesystem mutation under an advisory file lock so concurrent instances do not race.
@@ -182,6 +239,8 @@ pub struct Settings {
     pub job_timeout_seconds: u64,
     pub theme: Theme,
     pub theme_preset: ThemePreset,
+    /// The newest version whose popup was closed; it is offered by the status bar alone from then on.
+    pub update_seen: String,
     /// Extension id to use per service key, when several are installed.
     pub preferred: BTreeMap<String, String>,
     /// Last choice per "<extension id>/<option key>".
@@ -201,15 +260,15 @@ impl Default for Settings {
             speed_limit: 0,
             volume: DEFAULT_VOLUME,
             resolver_failover: true, downloader_failover: false, destination_services: Vec::new(), force_destination: false, retry_limit: 3, job_timeout_seconds: 900, theme: Theme::System,
-            theme_preset: ThemePreset::default(), preferred: BTreeMap::new(), options: BTreeMap::new(),
+            theme_preset: ThemePreset::default(), update_seen: String::new(), preferred: BTreeMap::new(), options: BTreeMap::new(),
         }
     }
 }
 
-/// `~/Music/Flacora`.
+/// `~/Music/NuudlTunes`.
 pub fn default_output() -> PathBuf {
     let home = std::env::var_os(if cfg!(windows) { "USERPROFILE" } else { "HOME" }).map(PathBuf::from);
-    home.unwrap_or_else(|| PathBuf::from(".")).join("Music").join("Flacora")
+    home.unwrap_or_else(|| PathBuf::from(".")).join("Music").join("NuudlTunes")
 }
 
 pub fn load_settings(paths: &Paths) -> Settings {
@@ -269,7 +328,8 @@ pub fn load_settings(paths: &Paths) -> Settings {
         speed_limit: json["speed_limit"].as_u64().unwrap_or_default().min(102400),
         volume: json["volume"].as_f64().map_or(DEFAULT_VOLUME, |volume| volume.clamp(0.0, 1.0) as f32),
         theme: Theme::ALL.into_iter().find(|t| json["theme"].as_str() == Some(t.key())).unwrap_or_default(),
-        theme_preset: ThemePreset::ALL.into_iter().find(|t| json["theme_preset"].as_str() == Some(t.key())).unwrap_or_default(),
+        theme_preset: json["theme_preset"].as_str().map(ThemePreset::from_key).unwrap_or_default(),
+        update_seen: json["update_seen"].as_str().unwrap_or_default().to_owned(),
         preferred: map("preferred"),
         options: map("options"),
     }
@@ -302,6 +362,7 @@ pub fn save_settings(paths: &Paths, settings: &Settings) -> Result<(), String> {
             "job_timeout_seconds": settings.job_timeout_seconds,
             "theme": settings.theme.key(),
             "theme_preset": settings.theme_preset.key(),
+            "update_seen": settings.update_seen,
             "preferred": settings.preferred,
             "options": settings.options,
         });
@@ -331,7 +392,7 @@ pub fn backup_corrupt(path: &Path) {
 pub struct Tools {
     /// FFmpeg version when both helper programs are available.
     pub ffmpeg: Option<String>,
-    /// Version of Flacora's own FFmpeg install when that is the one in use.
+    /// Version of NuudlTunes's own FFmpeg install when that is the one in use.
     pub ffmpeg_managed: Option<String>,
     /// Newest managed CloakBrowser version, or "Custom" for a chosen executable.
     pub browser: Option<String>,
@@ -458,7 +519,7 @@ fn find_ffmpeg(root: &Path) -> Option<PathBuf> {
             folders.push(dir);
         }
     }
-    // Same order as the extensions: PATH, then Flacora's installs, newest first.
+    // Same order as the extensions: PATH, then NuudlTunes's installs, newest first.
     folders.extend(crate::helpers::installed(&Paths { root: root.to_path_buf() }, crate::helpers::Helper::Ffmpeg)
         .into_iter().map(|(_, dir)| dir));
     if let Some(dir) = folders.iter().find(|dir| has_ffmpeg_pair(dir)) {
@@ -498,7 +559,7 @@ const PROBE_INTERVAL: Duration = Duration::from_millis(1100);
 static NEXT_PROBE: Mutex<Option<Instant>> = Mutex::new(None);
 static STATUS_HTTP: LazyLock<Result<Client, reqwest::Error>> = LazyLock::new(|| {
     Client::builder().https_only(true)
-        .user_agent(concat!("Flacora/", env!("CARGO_PKG_VERSION"), " (https://github.com/spotbye/Flacora)"))
+        .user_agent(concat!("NuudlTunes/", env!("CARGO_PKG_VERSION"), " (https://github.com/RamenNuudlss/NuudlTunes)"))
         .connect_timeout(Duration::from_secs(5))
         .timeout(Duration::from_secs(10))
         .build()
@@ -828,7 +889,7 @@ pub fn remove(paths: &Paths, id: &str) -> Result<(), String> {
 static SHARED_HTTP: LazyLock<Result<reqwest::blocking::Client, String>> = LazyLock::new(|| {
     reqwest::blocking::Client::builder()
         .https_only(true)
-        .user_agent(concat!("Flacora/", env!("CARGO_PKG_VERSION")))
+        .user_agent(concat!("NuudlTunes/", env!("CARGO_PKG_VERSION")))
         .connect_timeout(Duration::from_secs(10))
         .timeout(Duration::from_secs(15))
         .build()

@@ -1,4 +1,4 @@
-//! Followed artists: their pages are looked at now and then while Flacora is open, and the tracks
+//! Followed artists: their pages are looked at now and then while NuudlTunes is open, and the tracks
 //! of new releases go to Download Later, which waits on the Downloads page.
 
 use super::gather::Gather;
@@ -240,7 +240,7 @@ impl App {
             self.success(message.clone());
             if !crate::headless() && !cfg!(test) {
                 self.background_opt(move || {
-                    let _ = notify_rust::Notification::new().summary("Flacora · New Release").body(&message).show();
+                    let _ = notify_rust::Notification::new().summary("NuudlTunes · New Release").body(&message).show();
                     None
                 });
             }

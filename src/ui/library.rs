@@ -56,8 +56,8 @@ thread_local! {
     /// The row under the pointer last frame: its cover shows the play button.
     static HOVERED_ROW: std::cell::Cell<Option<usize>> = const { std::cell::Cell::new(None) };
 }
-const GAP: f32 = 12.0;
-const TILE_MIN: f32 = 150.0;
+const GAP: f32 = 22.0;
+const TILE_MIN: f32 = 184.0;
 
 /// One row of the page's virtual list.
 pub(super) enum Row {
@@ -66,7 +66,7 @@ pub(super) enum Row {
     Empty,
     NoMatch,
     Heading(usize, String),
-    Entry { index: usize, first: bool, last: bool },
+    Entry { index: usize, last: bool },
     Grid { indices: Vec<usize>, columns: usize, tile: f32 },
     End,
 }
@@ -92,7 +92,7 @@ pub fn page(s: &mut App, ui: &mut Ui<'_>, tx: &mut Tx) {
                     Row::Empty => empty(app, ui, acts),
                     Row::NoMatch => no_match(ui, acts),
                     Row::Heading(index, label) => browse::heading(ui, *index, label),
-                    Row::Entry { index, first, last } => slice(ui, *first, *last, |ui| entry_row(app, ui, acts, *index, now)),
+                    Row::Entry { index, last } => slice(ui, *last, |ui| entry_row(app, ui, acts, *index, now)),
                     Row::Grid { indices, columns, tile } => browse::grid_row(app, ui, acts, indices, *columns, *tile),
                     Row::End => {
                         ui.row().w_fill().h(theme::PAGE_PAD).children(|_| {});
@@ -159,7 +159,6 @@ fn rows(s: &App, width: f32) -> Vec<Row> {
             }
             rows.push(Row::Entry {
                 index: *index,
-                first: pos == 0 || headings.contains_key(&pos),
                 last: pos + 1 == n || headings.contains_key(&(pos + 1)),
             });
         }
@@ -433,31 +432,15 @@ fn no_match(ui: &mut Ui<'_>, acts: &mut Acts) {
     });
 }
 
-/// A part of a [`kit::group`] split across list rows: the first and last carry the rounded
-/// corners, and rows after the first start with a separator.
-pub(super) fn slice(ui: &mut Ui<'_>, first: bool, last: bool, f: impl FnOnce(&mut Ui<'_>)) {
-    let p = pal();
-    let r = theme::RADIUS_GROUP;
+/// A row of a [`kit::group`] split across list rows.
+pub(super) fn slice(ui: &mut Ui<'_>, last: bool, f: impl FnOnce(&mut Ui<'_>)) {
     ui.column().w_fill().px(kit::page_side()).children(|ui| {
-        ui.column()
-            .w_fill()
-            .bg(p.separator)
-            .px(1)
-            .when(first, |c| c.pt(1).rounded_t(r))
-            .when(last, |c| c.pb(1).rounded_b(r))
-            .children(|ui| {
-                ui.column()
-                    .w_fill()
-                    .bg(p.group)
-                    .when(first, |c| c.rounded_t(r - 1.0))
-                    .when(last, |c| c.rounded_b(r - 1.0))
-                    .children(|ui| {
-                        if !first {
-                            kit::separator(ui);
-                        }
-                        f(ui);
-                    });
-            });
+        // The line above the first row opens the list.
+        kit::separator(ui);
+        f(ui);
+        if last {
+            kit::separator(ui);
+        }
     });
 }
 
@@ -499,7 +482,7 @@ fn is_lyrics_file(label: &str) -> bool {
 fn sidecar(ui: &mut Ui<'_>, key: String, label: &str, help: &str) -> bool {
     let p = pal();
     let response = kit::keyed(ui, key, |ui| {
-        let area = ui.row().pl(5).pr(7).h(20).gap(4).rounded(10).border(1, p.border).hover(|st| st.bg(p.press)).items_center();
+        let area = ui.row().pl(5).pr(7).h(20).gap(4).rounded(theme::RADIUS_ROW).border(1, p.border).hover(|st| st.bg(p.press)).items_center();
         kit::press(area, As::Button, 10.0, help, |ui| {
             kit::icon(ui, icons::TAG, 12.0, p.text_muted);
             ui.text(label).text_size(11).font_medium().text_color(p.text_muted);

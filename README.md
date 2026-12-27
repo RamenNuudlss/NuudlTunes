@@ -1,24 +1,70 @@
-<img alt="Flacora logo" width="128" src="assets/appicon.png" align="left">
+<img alt="NuudlTunes logo, a pink-swirled fish cake" width="112" src="assets/appicon.png" align="left">
 
-### `Flacora`<br><sub><sup>Download tracks in true FLAC from Tidal, Qobuz, Amazon Music & Deezer — no account required.</sup></sub>
+# NuudlTunes
 
-[![Stars](https://img.shields.io/github/stars/spotbye/Flacora?color=ffcb47&labelColor=black&logo=github&label=Stars)](https://github.com/spotbye/Flacora/stargazers)
-[![Downloads](https://img.shields.io/github/downloads/spotbye/Flacora/total?color=22c55e&labelColor=black&logo=github&label=Downloads)](https://github.com/spotbye/Flacora/releases)
-[![Release](https://img.shields.io/github/v/release/spotbye/Flacora?color=8b5cf6&labelColor=black&logo=github&label=Release)](https://github.com/spotbye/Flacora/releases/latest)
-[![Windows](https://img.shields.io/badge/Windows-369eff?labelColor=black&logo=data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSI1MTIiIGhlaWdodD0iNTEyIiB2aWV3Qm94PSIwIDAgMjAgMjAiPjxwYXRoIGZpbGw9IiNmZmZmZmYiIGZpbGwtcnVsZT0iZXZlbm9kZCIgZD0iTTIwIDEwLjg3M1YyMEw4LjQ3OSAxOC41MzdsLjAwMS03LjY2NEgyMFptLTEzLjEyIDBsLS4wMDEgNy40NjFMMCAxNy40NjF2LTYuNTg4aDYuODhaTTIwIDkuMjczSDguNDhsLS4wMDEtNy44MUwyMCAwdjkuMjczWk02Ljg3OSAxLjY2NmwuMDAxIDcuNjA3SDBWMi41MzlsNi44NzktLjg3M1oiLz48L3N2Zz4=)](https://github.com/spotbye/Flacora/releases/latest)
-[![macOS](https://img.shields.io/badge/macOS-FFFFFF?labelColor=black&logo=apple&logoColor=white)](https://github.com/spotbye/Flacora/releases/latest)
-[![Linux](https://img.shields.io/badge/Linux-FCC624?labelColor=black&logo=linux&logoColor=white)](https://github.com/spotbye/Flacora/releases/latest)
+A reskinned [Flacora](https://github.com/spotbye/Flacora) with quality-of-life improvements: it knows what is already on your Plex server, keeps an eye on the artists you follow, and puts the album art first.
 
-## Screenshots
+<br clear="left">
 
-![ss1](assets/screenshot1.png)
+![An artist's page with twelve album covers; a line under each shows how much of it is already in Plex](docs/images/artist.png)
 
-![ss2](assets/screenshot2.png)
+## Download
 
-#### [Troubleshooting](docs/TROUBLESHOOTING.md)
+| System | File |
+| --- | --- |
+| Windows 10 and 11 (x64) | [NuudlTunes-windows-x64.exe](https://github.com/RamenNuudlss/NuudlTunes/releases/latest/download/NuudlTunes-windows-x64.exe) |
+| Linux (x64) | [NuudlTunes-linux-x64.AppImage](https://github.com/RamenNuudlss/NuudlTunes/releases/latest/download/NuudlTunes-linux-x64.AppImage) |
 
-#### Contributing
-<sup>Contributions are welcome! Feel free to open an issue or submit a pull request.</sup>
+There is nothing to install: keep the file in a folder of your own and open it. The Windows build is not code-signed, so SmartScreen may ask before the first start; choose **More info**, then **Run anyway**. On a Mac or an ARM machine you can [build it yourself](docs/BUILDING.md).
 
-#### Disclaimer
-<sup>Flacora is an independent open-source project. Service names and logos identify compatible music services and belong to their respective owners. Downloads require separately installed extensions. Use Flacora only for content you have permission to download, and follow the applicable laws and service terms.</sup>
+**Coming from Flacora?** Close Flacora, then start NuudlTunes. The first start copies your settings, library, queue and extensions. Flacora's own folder stays as it is, so both keep working.
+
+NuudlTunes downloads nothing by itself. It uses the same `.fext` extension packages as Flacora, which are separate projects and are not included here.
+
+## What it adds to Flacora
+
+**Your Plex server**
+- Connect a Plex music library, and tracks you already have are marked **In Plex** and skipped.
+- When only another version matches, such as a live recording, you are asked first.
+- An artist's page shows how much of every album you own: all of it, 5 of 12 tracks, or none.
+
+**Whole albums and artists**
+- Right-click a track, album, playlist or artist and choose **Move to Downloads**. Repeats and songs in Plex are left out.
+
+**Artists you follow**
+- Follow an artist and new releases are collected for you while the app is open.
+- The **Artists** page lists everyone you follow, with downloading new releases on or off for each of them. It is off until you turn it on.
+
+**Updates**
+- A popup tells you when a new version is out and what changed. One button downloads it, checks it and restarts the app.
+
+**A new look**
+- Covers first, tabs across the top, and seven styles to pick from under **Settings > Appearance**.
+
+![The same library in six of the seven styles](docs/images/styles.png)
+
+![The Downloads page, with a noodle as its progress bar](docs/images/downloads.png)
+
+*The band and covers in these pictures are made up.*
+
+## Connect Plex
+
+1. Open **Library** and choose **Connect Plex**.
+2. Enter your server's address, such as `192.168.1.5:32400`, and your [Plex token](https://support.plex.tv/articles/204059436-finding-an-authentication-token-x-plex-token/).
+3. Pick your music library.
+
+NuudlTunes only reads the track list and never changes anything on the server. The token is saved unencrypted in the app's data folder on your computer and is sent only to that server.
+
+## Help
+
+See [Troubleshooting](docs/TROUBLESHOOTING.md), or [open an issue](https://github.com/RamenNuudlss/NuudlTunes/issues). Please report problems with NuudlTunes here rather than to Flacora.
+
+## Credits and license
+
+NuudlTunes is a modified version of [Flacora](https://github.com/spotbye/Flacora) 1.1.0 by [spotbye](https://github.com/spotbye) and [afkarxyz](https://github.com/afkarxyz), who built the downloader, library, player and verifier underneath. If you like it, [support Flacora's developer](https://afkarxyz.gumroad.com/coffee). It has been changed by [RamenNuudlss](https://github.com/RamenNuudlss) since December 2026 and is not made or endorsed by Flacora's authors.
+
+Like Flacora, it is free software under the [GNU General Public License v3](LICENSE). The interface is drawn with [CPUI](https://github.com/DEEIX-AI/cpui); the typefaces are M PLUS 2 and Dela Gothic One, and the icons are from Lucide. Their licenses are in [assets/licenses](assets/licenses).
+
+## Disclaimer
+
+Service names and logos identify compatible music services and belong to their owners. Use NuudlTunes only for content you have permission to download, and follow the laws and service terms that apply to you.

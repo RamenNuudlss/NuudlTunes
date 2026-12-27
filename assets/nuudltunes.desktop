@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=NuudlTunes
+Comment=A reskinned Flacora with quality-of-life improvements
+Exec=nuudltunes
+Icon=nuudltunes
+Terminal=false
+Categories=AudioVideo;Audio;

@@ -3,11 +3,11 @@ members = ["xtask"]
 default-members = ["."]
 
 [package]
-name = "flacora"
-version = "1.1.0"
+name = "nuudltunes"
+version = "1.0.0"
 edition = "2024"
-license = "MIT"
-description = "Flacora: Download tracks in true FLAC from Tidal, Qobuz, Amazon Music & Deezer — no account required."
+license = "GPL-3.0-only"
+description = "NuudlTunes: a reskinned Flacora with quality-of-life improvements."
 
 [dependencies]
 flate2 = "1"

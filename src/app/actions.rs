@@ -313,14 +313,6 @@ impl App {
         self.save_settings();
     }
 
-    pub fn recheck_app_update(&mut self) {
-        if self.checking_app_update || self.link.is_none() {
-            return;
-        }
-        self.checking_app_update = true;
-        self.background(|| Msg::ManualUpdateChecked(crate::updates::check_result()));
-    }
-
     pub fn clear_cover_cache(&mut self) {
         let keep: Vec<String> = self
             .jobs
@@ -717,7 +709,7 @@ impl App {
         let options = FileDialogOptions {
             title: "Export Library".into(),
             directory: Some(self.settings.output.clone()),
-            file_name: Some("flacora-library.csv".into()),
+            file_name: Some("nuudltunes-library.csv".into()),
             ..Default::default()
         }
         .filter("CSV Spreadsheet (*.csv)", &["csv"])

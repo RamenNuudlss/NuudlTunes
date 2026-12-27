@@ -13,6 +13,7 @@ mod settings;
 pub mod theme;
 mod now_playing;
 mod plex;
+mod update;
 mod traffic_lights;
 
 use crate::app::{App, ConfirmAction, NotificationKind, Page, Step};
@@ -62,35 +63,6 @@ pub fn keymap() -> Keymap {
         .bind("escape", Command::Dismiss)
 }
 
-struct Project {
-    id: &'static str,
-    name: &'static str,
-    website: &'static str,
-    status: &'static str,
-    logo: &'static [u8],
-}
-
-const PROJECTS: [Project; 2] = [
-    Project {
-        id: "spotbye",
-        name: "SpotBye",
-        website: "https://spotbye.vip/",
-        status: "https://status.spotbye.vip/",
-        logo: include_bytes!("../../assets/projects/spotbye.svg"),
-    },
-    Project {
-        id: "stream-hoarder",
-        name: "Stream Hoarder",
-        website: "https://streamhoarder.app/",
-        status: "https://status.streamhoarder.app/",
-        logo: include_bytes!("../../assets/projects/stream-hoarder.svg"),
-    },
-];
-
-pub fn project_logos(cache: &compat::ImageCache) -> [compat::Image; 2] {
-    PROJECTS.map(|project| cache.svg(project.logo, 18.0, 3.0))
-}
-
 /// Interface state that the application logic never reads.
 #[derive(Default)]
 pub struct Shell {
@@ -104,6 +76,15 @@ pub struct Shell {
     epoch: Option<std::time::Instant>,
     /// The window's size, kept for the next launch; not in headless runs.
     window: Option<crate::window_state::Memory>,
+}
+
+impl Shell {
+    /// Saves the window's size for the next launch.
+    pub fn keep_window(&mut self, paths: &store::Paths) {
+        if let Some(memory) = &mut self.window {
+            memory.flush(paths);
+        }
+    }
 }
 
 enum Pending {
@@ -151,9 +132,7 @@ pub fn close_request(s: &mut App) -> bool {
         s.confirm_action = Some(ConfirmAction::Exit);
         false
     } else {
-        if let Some(memory) = &mut s.shell.window {
-            memory.flush(&s.paths);
-        }
+        s.shell.keep_window(&s.paths);
         true
     }
 }
@@ -200,6 +179,7 @@ fn frame(s: &mut App, ui: &mut Ui<'_>) {
     s.poll_automation(now, &mut tx);
     s.poll_counts();
     s.poll_artists(now, &mut tx);
+    s.poll_update(now, &mut tx);
     s.tick_notifications(now, &mut tx);
 
     apply_theme(s, ui);
@@ -221,11 +201,10 @@ fn frame(s: &mut App, ui: &mut Ui<'_>) {
             });
         } else {
             ui.row().fill().px(theme::ISLAND_GAP).gap(theme::ISLAND_GAP).children(|ui| {
-                sidebar(s, ui, &mut tx);
                 main_island(s, ui, &mut tx);
             });
         }
-        status_bar(s, ui, &mut tx);
+        status_bar(s, ui);
     });
     // An empty Verifier or Extensions page has its own place to drop files.
     if s.page == Page::FlacChecker {
@@ -236,6 +215,7 @@ fn frame(s: &mut App, ui: &mut Ui<'_>) {
         drop_overlay(ui, icons::PACKAGE_PLUS, "Drop to Install", &format!("Flacora Extension Packages (.{})", store::PACKAGE));
     }
     plex::dialogs(s, ui);
+    update::dialog(s, ui, &mut tx);
     exit_dialog(s, ui, &mut tx);
 
     apply(s, ui, tx, now);
@@ -511,9 +491,11 @@ fn top_bar(s: &mut App, ui: &mut Ui<'_>) {
     }
     let inset = if mac { ui.title_bar_insets().left.max(72.0) } else { 0.0 };
     // Window buttons sit 12 px from the window's edge, as in Winc.
-    let edge = theme::ISLAND_GAP + 6.0;
+    let edge = 12.0;
     let layout = if mac { chrome::Layout { left: Vec::new(), right: Vec::new() } } else { chrome::layout() };
-    let title = if s.player_full && s.player.is_some() { "Now Playing" } else { page_name(s.page) };
+    let covered = s.player_full && s.player.is_some();
+    // The name gives way to the pages in a narrow window.
+    let named = ui.window_size().0 >= 900.0;
     let pl = if layout.left.is_empty() { 10.0 + inset } else { edge };
     let pr = if layout.right.is_empty() { 10.0 } else { edge };
     ui.row().w_fill().h(theme::TOP_BAR).pl(pl).pr(pr).gap(8).items_center().drag_window().children(|ui| {
@@ -521,13 +503,13 @@ fn top_bar(s: &mut App, ui: &mut Ui<'_>) {
             chrome::buttons(ui, &layout.left);
             ui.row().w(4.0).children(|_| {});
         }
-        // The name stands over the sidebar, Back and Next over the page.
-        let brand = theme::ISLAND_GAP * 2.0 + theme::SIDEBAR - pl - 8.0 - if layout.left.is_empty() { 0.0 } else { left_width(layout.left.len()) };
-        ui.row().w(brand).gap(8).items_center().children(|ui| {
-            if !kit::logo(ui, s.logo.as_ref(), 20.0) {
-                kit::icon(ui, icons::DISC, 18.0, p.accent);
+        ui.row().gap(9).items_center().children(|ui| {
+            if !kit::logo(ui, s.logo.as_ref(), 32.0) {
+                kit::icon(ui, icons::NARUTOMAKI, 30.0, p.accent);
             }
-            ui.text("Flacora").font_semibold().text_color(p.text);
+            if named {
+                kit::display(ui, "NuudlTunes", 17.0, p.text);
+            }
         });
         let mut taken = None;
         ui.row().gap(2).items_center().children(|ui| {
@@ -544,110 +526,86 @@ fn top_bar(s: &mut App, ui: &mut Ui<'_>) {
         if let Some(step) = taken {
             s.step(step);
         }
-        ui.text(title).text_color(p.text_muted);
-        ui.spacer();
+        if covered {
+            ui.text("Now Playing").text_color(p.text_muted);
+            ui.spacer();
+        } else {
+            navigation(s, ui);
+        }
         chrome::buttons(ui, &layout.right);
     });
 }
 
-/// Room taken by `count` window buttons at the left and the space after them.
-fn left_width(count: usize) -> f32 {
-    count as f32 * (chrome::BUTTON + chrome::BUTTON_GAP) - chrome::BUTTON_GAP + 4.0 + 2.0 * 8.0
-}
-
-fn page_name(page: Page) -> &'static str {
-    match page {
-        Page::Downloads => "Downloads",
-        Page::Catalog => "Catalog",
-        Page::Library => "Library",
-        Page::Extensions => "Extensions",
-        Page::Settings => "Settings",
-        Page::Artists => "Artists",
-        Page::FlacChecker => "Verifier",
-    }
-}
-
-fn sidebar(s: &mut App, ui: &mut Ui<'_>, tx: &mut Tx) {
+/// The pages of the top bar: those for music by name, the others by icon at its end.
+fn navigation(s: &mut App, ui: &mut Ui<'_>) {
     let p = pal();
     let active = s.downloads().filter(|j| !j.is_finished()).count();
-    let items: [(Page, Lucide, &str, &str, Option<String>); 7] = [
-        (Page::Downloads, icons::DOWNLOAD, "Downloads", "1", (active > 0).then(|| active.to_string())),
-        (Page::Catalog, icons::SEARCH, "Catalog", "2", None),
-        (Page::Library, icons::LIBRARY, "Library", "3", (!s.history.is_empty()).then(|| s.history.len().to_string())),
-        (Page::Artists, icons::USER_ROUND, "Artists", "7", (!s.settings.saved.artists.is_empty()).then(|| s.settings.saved.artists.len().to_string())),
-        (Page::Extensions, icons::PUZZLE, "Extensions", "4", s.loaded.then(|| s.installed.len().to_string())),
-        (Page::FlacChecker, icons::ACTIVITY, "Verifier", "6", None),
-        (Page::Settings, icons::SETTINGS, "Settings", "5", None),
-    ];
+    let artists = s.settings.saved.artists.len();
     let modifier = if cfg!(target_os = "macos") { "⌘" } else { "Ctrl+" };
-    ui.column().w(theme::SIDEBAR).h_fill().bg(p.card).rounded(theme::RADIUS_ISLAND).p(8).gap(2).children(|ui| {
-        // Real sidebar links (keyboard and screen reader friendly) with Winc's accent selection.
-        let nav = cpui::Theme { muted: p.selected, ..ui.theme() };
-        let mut current = s.page;
-        ui.with_theme(nav, |ui| {
-            for (page, glyph, label, digit, badge) in items {
-                let bitmap = icons::sized(ui, glyph, if current == page { p.accent } else { p.text_muted }, 16.0);
-                let key = format!("nav-{}", label.to_ascii_lowercase());
-                let response = kit::keyed(ui, &key, |ui| {
-                    let mut item = ui.sidebar_item(&mut current, page, label).icon(&bitmap);
-                    if let Some(badge) = &badge {
-                        item = item.badge(badge);
-                    }
-                    let r = item.response();
-                    ui.tooltip_with(&r, format!("{label} ({modifier}{digit})")).side(cpui::Side::Right).align(cpui::Align::Center);
-                    r
-                });
-                if response.clicked() && page == s.page {
-                    s.dismiss_page_overlays();
-                    s.catalog.shelf.open = false;
-                }
-            }
-        });
-        if current != s.page {
-            go(s, current);
-        }
-        ui.spacer();
-        if let Some(release) = s.available_update.clone() {
-            let response = kit::pressable(ui, "sidebar-update", As::Link, "Update Available", |ui| {
-                kit::icon(ui, icons::CIRCLE_CHECK, 16.0, p.success);
-                ui.text("Update Available").w_fill().font_medium().text_color(p.success);
-            });
-            crate::ui::kit::tip(ui, &response, format!("Open Flacora v{} on GitHub", release.version));
-            if response.clicked() {
-                open_url(s, tx, release.url.as_str());
-            }
-        }
-        let coffee = kit::pressable(ui, "buy-me-a-coffee", As::Link, "Buy Me a Coffee", |ui| {
-            kit::icon(ui, icons::COFFEE, 16.0, p.text_muted);
-            ui.text("Buy Me a Coffee").w_fill().text_color(p.text_muted);
-        });
-        if coffee.clicked() {
-            open_url(s, tx, "https://afkarxyz.gumroad.com/coffee");
-        }
-        ui.row().w_fill().h(1).mx(8).my(6).bg(p.separator).children(|_| {});
-        ui.row().w_fill().px(8).pb(2).children(|ui| kit::section_label(ui, "Other Projects"));
-        for (i, project) in PROJECTS.iter().enumerate() {
-            ui.key(project.id, |ui| {
-                ui.row().w_fill().gap(4).items_center().children(|ui| {
-                    let logo = s.project_logos.as_ref().map(|logos| logos[i].clone());
-                    let site = kit::pressable(ui, format_args!("{}-site", project.id), As::Link, project.name, |ui| {
-                        if !kit::logo(ui, logo.as_ref(), 18.0) {
-                            kit::icon(ui, icons::EXTERNAL_LINK, 16.0, p.text_muted);
+    let mut current = s.page;
+    // Only the noodle marks the open page.
+    ui.row().h_fill().gap(14).items_center().children(|ui| {
+        // The width of each name is that of its bold letters, so opening a page moves nothing.
+        for (page, key, label, digit, count, name) in [
+            (Page::Catalog, "nav-catalog", "Browse", "2", 0, 57.0),
+            (Page::Library, "nav-library", "Library", "3", s.history.len(), 57.0),
+            (Page::Artists, "nav-artists", "Artists", "7", artists, 56.0),
+            (Page::Downloads, "nav-downloads", "Downloads", "1", active, 86.0),
+        ] {
+            let on = current == page;
+            let badge = (count > 0).then(|| count.to_string());
+            let line = name + badge.as_ref().map_or(0.0, |badge| badge.len() as f32 * 8.0 + 16.0);
+            // The room for a count is kept by the link even without one.
+            let width = line + if badge.is_some() { 16.0 } else { 24.0 };
+            let theme = cpui::Theme { muted: p.card, foreground: if on { p.text } else { p.text_muted }, muted_foreground: if on { p.accent } else { p.text_dim }, font_size: 15.0, ..ui.theme() };
+            ui.column().w(width).h_fill().justify_center().font_weight(cpui::FontWeight(if on { 700 } else { 500 })).children(|ui| {
+                ui.with_theme(theme, |ui| {
+                    let response = kit::keyed(ui, key, |ui| {
+                        let mut item = ui.sidebar_item(&mut current, page, label);
+                        if let Some(badge) = &badge {
+                            item = item.badge(badge);
                         }
-                        ui.text(project.name).w_fill().truncate().text_color(p.text);
+                        let response = item.response();
+                        kit::tip(ui, &response, format!("{label} ({modifier}{digit})"));
+                        response
                     });
-                    crate::ui::kit::tip(ui, &site, format!("Open {}", project.website));
-                    if site.clicked() {
-                        open_url(s, tx, project.website);
-                    }
-                    let status = kit::keyed(ui, format_args!("{}-status", project.id), |ui| { let r = ui.button("Status").ghost().small().response(); crate::ui::kit::tip(ui, &r, format!("{} Server Status", project.name)); r });
-                    if status.clicked() {
-                        open_url(s, tx, project.status);
+                    if response.clicked() && page == s.page {
+                        s.dismiss_page_overlays();
+                        s.catalog.shelf.open = false;
                     }
                 });
+                if on {
+                    let noodle = icons::noodle(ui, line, 8.0, p.accent);
+                    ui.row().absolute().left(8).bottom(5).size(line, 8).children(|ui| {
+                        ui.image(&noodle).size(line, 8);
+                    });
+                }
             });
         }
     });
+    ui.spacer();
+    ui.row().gap(2).items_center().children(|ui| {
+        for (page, key, glyph, label, digit) in [
+            (Page::Extensions, "nav-extensions", icons::PUZZLE, "Extensions", "4"),
+            (Page::FlacChecker, "nav-verifier", icons::ACTIVITY, "Verifier", "6"),
+            (Page::Settings, "nav-settings", icons::SETTINGS, "Settings", "5"),
+        ] {
+            let on = current == page;
+            // The link lies over the icon, its own label unseen, so the whole square is pressed.
+            let link = cpui::Theme { muted: p.card.alpha(0.0), foreground: p.card.alpha(0.0), font_size: 1.0, row_height: 36.0, ..ui.theme() };
+            let response = ui.row().size(36, 36).center().rounded(theme::RADIUS_ROW).hover(|st| st.bg(p.press)).children(|ui| {
+                kit::icon(ui, glyph, 18.0, if on { p.accent } else { p.text_muted });
+                ui.row().absolute().inset(0).children(|ui| ui.with_theme(link, |ui| kit::keyed(ui, key, |ui| ui.sidebar_item(&mut current, page, label).response())))
+            });
+            kit::tip(ui, &response, format!("{label} ({modifier}{digit})"));
+            if response.clicked() && on {
+                s.dismiss_page_overlays();
+            }
+        }
+    });
+    if current != s.page {
+        go(s, current);
+    }
 }
 
 pub(crate) fn open_url(s: &mut App, tx: &mut Tx, url: &str) {
@@ -769,7 +727,7 @@ pub(super) fn library_storage(s: &App) -> String {
 }
 
 /// The Library's storage on the left, the app's version on the right.
-fn status_bar(s: &mut App, ui: &mut Ui<'_>, tx: &mut Tx) {
+fn status_bar(s: &mut App, ui: &mut Ui<'_>) {
     let p = pal();
     ui.row().w_fill().h(theme::STATUS_BAR).px(12).gap(16).items_center().text_sm().children(|ui| {
         let sizes = library_storage(s);
@@ -783,20 +741,19 @@ fn status_bar(s: &mut App, ui: &mut Ui<'_>, tx: &mut Tx) {
             crate::ui::kit::tip(ui, &storage, "Library Storage");
         }
         ui.spacer();
-        if let Some(release) = s.available_update.clone() {
-            let clicked = kit::keyed(ui, "status-update", |ui| ui.button(format!("v{} Available", release.version)).link().small().response());
-            if clicked.clicked() {
-                open_url(s, tx, release.url.as_str());
-            }
+        if let Some(label) = update::label(s)
+            && kit::keyed(ui, "status-update", |ui| ui.button(label).link().small().response()).clicked()
+        {
+            s.open_update();
         }
         let label = if s.checking_app_update { "Checking…".to_owned() } else { format!("v{}", env!("CARGO_PKG_VERSION")) };
         let check = kit::keyed(ui, "sidebar-version", |ui| {
             let area = ui.row().h(20).px(6).rounded(theme::RADIUS_ROW).items_center().hover(|st| st.bg(p.press));
-            kit::press(area, As::Button, theme::RADIUS_ROW, format_args!("Check for Flacora Updates ({label})"), |ui| {
+            kit::press(area, As::Button, theme::RADIUS_ROW, format_args!("Check for NuudlTunes Updates ({label})"), |ui| {
                 ui.text(&label).text_color(p.text_muted);
             })
         });
-        crate::ui::kit::tip(ui, &check, "Check for Flacora Updates");
+        crate::ui::kit::tip(ui, &check, "Check for NuudlTunes Updates");
         if check.clicked() {
             s.recheck_app_update();
         }

@@ -16,7 +16,7 @@ use std::cell::RefCell;
 use std::collections::{BTreeSet, HashMap};
 use std::path::PathBuf;
 
-/// A saved track list older than this is refreshed when Flacora starts.
+/// A saved track list older than this is refreshed when NuudlTunes starts.
 const STALE_SECONDS: u64 = 6 * 3600;
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]

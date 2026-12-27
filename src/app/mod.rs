@@ -4,10 +4,12 @@
 mod actions;
 mod navigation;
 mod notifications;
+mod update;
 pub use navigation::Step;
 
 pub use actions::HelperAction;
 pub use notifications::{Notification, NotificationKind, UndoAction};
+pub use update::Stage;
 
 use crate::{
     extensions,
@@ -139,6 +141,9 @@ pub enum Msg {
     HelperInstalled(crate::helpers::Helper, Result<String, String>),
     UpdateChecked(Option<updates::Release>),
     ManualUpdateChecked(Result<Option<updates::Release>, String>),
+    /// Download of the new version, from 0 to 1.
+    UpdateProgress(f32),
+    UpdateInstalled(Result<(), String>),
     ExtensionVersionsChecked(Result<Versions, String>),
     ExtensionBackup(Result<(),String>),
     ReadBackup(Result<Box<crate::management::Backup>,String>),
@@ -307,6 +312,7 @@ pub struct App {
     pub helper_installs: BTreeMap<crate::helpers::Helper, f32>,
     pub available_update: Option<updates::Release>,
     pub checking_app_update: bool,
+    pub updater: update::Updater,
     pub extension_versions: Versions,
     pub extension_update_check: CheckState,
     pub extension_update_error: Option<String>,
@@ -320,9 +326,8 @@ pub struct App {
     pub(crate) status_queue: VecDeque<String>,
     pub(crate) status_serial: u64,
     pub(crate) cover_loading: BTreeSet<String>,
-    /// Flacora's own icon, shown in the sidebar.
+    /// NuudlTunes's own icon, shown in the sidebar.
     pub logo: Option<Image>,
-    pub project_logos: Option<[Image; 2]>,
     pub provider_logos: BTreeMap<&'static str, Image>,
     pub notice: Option<Notification>,
     pub info: Option<Notification>,
@@ -423,6 +428,7 @@ impl Default for App {
             helper_installs: BTreeMap::new(),
             available_update: None,
             checking_app_update: false,
+            updater: Default::default(),
             extension_versions: Versions::default(),
             extension_update_check: CheckState::Idle,
             extension_update_error: None,
@@ -434,7 +440,6 @@ impl Default for App {
             status_serial: 0,
             cover_loading: BTreeSet::new(),
             logo: None,
-            project_logos: None,
             provider_logos: BTreeMap::new(),
             notice: None,
             info: None,
@@ -479,7 +484,6 @@ impl App {
     pub fn images(&mut self, waker: Waker) {
         let cache = ImageCache::new(waker);
         self.logo = Some(cache.load(crate::LOGO));
-        self.project_logos = Some(crate::ui::project_logos(&cache));
         self.provider_logos = services::LOGOS.into_iter().chain(extensions::METADATA_LOGOS)
             .map(|(id, bytes)| (id, cache.load(bytes))).collect();
         self.image_cache = Some(cache);
@@ -505,7 +509,11 @@ impl App {
                 queue: crate::queue::load(&paths),
             }
         });
-        self.background(|| Msg::UpdateChecked(updates::check()));
+        self.updater.target = updates::target();
+        if let Some(target) = self.updater.target.clone() {
+            thread::spawn(move || updates::clean_up(&target));
+        }
+        self.check_app_update();
         self.check_extension_updates();
         self.check_helpers(false);
     }
@@ -585,6 +593,8 @@ impl App {
                     Err(error) => self.error(format!("Library unavailable. Changes cannot be saved: {error}")),
                 }
                 self.loaded = true;
+                // Covers first.
+                self.browse.grid = true;
                 self.load_plex();
                 match queue {
                     Ok(queue) => self.restore_queue(queue),
@@ -696,17 +706,16 @@ impl App {
                 }
             }
             Msg::HelperInstalled(helper, result) => self.helper_installed(helper, result),
-            Msg::UpdateChecked(release) => self.available_update = release,
+            Msg::UpdateChecked(release) => self.found_update(release, false),
+            Msg::UpdateProgress(progress) => self.update_progress(progress),
+            Msg::UpdateInstalled(result) => self.update_installed(result),
             Msg::ManualUpdateChecked(result) => {
                 self.checking_app_update = false;
                 match result {
-                    Ok(Some(release)) => {
-                        self.success(format!("Flacora v{} is available.", release.version));
-                        self.available_update = Some(release);
-                    }
+                    Ok(Some(release)) => self.found_update(Some(release), true),
                     Ok(None) => {
-                        self.available_update = None;
-                        self.success(format!("Flacora v{} is up to date.", updates::CURRENT_VERSION));
+                        self.found_update(None, true);
+                        self.success(format!("NuudlTunes v{} is up to date.", updates::CURRENT_VERSION));
                     }
                     Err(error) => self.warn(error),
                 }

@@ -79,7 +79,7 @@ fn list(s: &App, ui: &mut Ui<'_>, acts: &mut Acts) {
     let p = pal();
     let waiting = s.later_waiting();
     ui.row().w_fill().min_h(theme::CONTROL).gap(8).items_center().children(|ui| {
-        ui.text("Checked every 6 hours while Flacora is open. New releases wait on the Downloads page, or download by themselves with Auto on.").text_sm().text_color(p.text_muted).w_fill();
+        ui.text("Checked every 6 hours while NuudlTunes is open. New releases wait on the Downloads page, or download by themselves with Auto on.").text_sm().text_color(p.text_muted).w_fill();
         if waiting > 0 {
             acts.waiting = kit::button(ui, "artists-waiting", &format!("{waiting} Waiting"), Some(icons::DOWNLOAD), Variant::Outline).clicked();
         }

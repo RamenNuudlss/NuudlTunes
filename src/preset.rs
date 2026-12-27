@@ -1,47 +1,60 @@
-//! The colour schemes a user can pick. Each has a light and a dark palette (see `ui::theme`).
+//! The styles a user can pick, named after the broths and toppings they are coloured like. Each
+//! has a light and a dark palette (see `ui::theme`).
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum ThemePreset {
     #[default]
-    Neutral,
-    Butter,
-    Chocolate,
-    Gothic,
-    Matcha,
-    Stone,
-    Y2k,
+    BlackGarlic,
+    Shoyu,
+    SpicyMiso,
+    Tonkotsu,
+    Nori,
+    Narutomaki,
+    Shio,
 }
 
 impl ThemePreset {
-    pub const ALL: [Self; 7] = [Self::Neutral, Self::Butter, Self::Chocolate, Self::Gothic, Self::Matcha, Self::Stone, Self::Y2k];
+    pub const ALL: [Self; 7] = [Self::BlackGarlic, Self::Shoyu, Self::SpicyMiso, Self::Tonkotsu, Self::Nori, Self::Narutomaki, Self::Shio];
 
     /// The saved name of the preset.
     pub fn key(self) -> &'static str {
         match self {
-            Self::Neutral => "neutral",
-            Self::Butter => "butter",
-            Self::Chocolate => "chocolate",
-            Self::Gothic => "gothic",
-            Self::Matcha => "matcha",
-            Self::Stone => "stone",
-            Self::Y2k => "y2k",
+            Self::BlackGarlic => "black-garlic",
+            Self::Shoyu => "shoyu",
+            Self::SpicyMiso => "spicy-miso",
+            Self::Tonkotsu => "tonkotsu",
+            Self::Nori => "nori",
+            Self::Narutomaki => "narutomaki",
+            Self::Shio => "shio",
         }
+    }
+
+    /// The preset saved as `key`; a Flacora theme becomes the style nearest to it.
+    pub fn from_key(key: &str) -> Self {
+        let old = match key {
+            "butter" => Some(Self::Shoyu),
+            "chocolate" | "stone" => Some(Self::Tonkotsu),
+            "matcha" => Some(Self::Nori),
+            "y2k" => Some(Self::Narutomaki),
+            _ => None,
+        };
+        old.or_else(|| Self::ALL.into_iter().find(|preset| preset.key() == key)).unwrap_or_default()
     }
 
     pub fn label(self) -> &'static str {
         match self {
-            Self::Neutral => "Neutral",
-            Self::Butter => "Butter",
-            Self::Chocolate => "Chocolate",
-            Self::Gothic => "Gothic",
-            Self::Matcha => "Matcha",
-            Self::Stone => "Stone",
-            Self::Y2k => "Y2K",
+            Self::BlackGarlic => "Black Garlic",
+            Self::Shoyu => "Shoyu",
+            Self::SpicyMiso => "Spicy Miso",
+            Self::Tonkotsu => "Tonkotsu",
+            Self::Nori => "Nori",
+            Self::Narutomaki => "Narutomaki",
+            Self::Shio => "Shio",
         }
     }
 
     /// Whether this preset keeps its dark palette in light mode too.
     pub fn always_dark(self) -> bool {
-        self == Self::Gothic
+        self == Self::SpicyMiso
     }
 }

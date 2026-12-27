@@ -197,7 +197,7 @@ fn a_long_library_scrolls_by_dragging_its_scrollbar() {
     let mut harness = harness_at(fixtures::library_overflow, size);
     let top = key_rect(&mut harness, "library-filters/segment0").y;
     let bar = (size.0 - ISLAND_GAP - 5.0, top + 12.0);
-    let away = (100.0, 400.0);
+    let away = (640.0, 20.0);
     harness.move_to(away);
     harness.advance(Duration::from_secs(2));
     let hidden = pixel(&harness, bar);
@@ -825,7 +825,7 @@ fn file_dialogs_ask_for_what_the_library_needs() {
     let track = App::entry_selection_key(&app.history[0]);
     assert_eq!(asked(&mut app, |s, tx| s.relocate(track, tx)), (DialogKind::OpenFile, None, vec!["flac".into()]));
     let (kind, name, extensions) = asked(&mut app, App::export_library);
-    assert_eq!((kind, name.as_deref()), (DialogKind::SaveFile, Some("flacora-library.csv")));
+    assert_eq!((kind, name.as_deref()), (DialogKind::SaveFile, Some("nuudltunes-library.csv")));
     assert_eq!(extensions, ["csv", "m3u8", "json"]);
     let (kind, _, extensions) = asked(&mut app, App::pick_art);
     assert_eq!((kind, extensions.join(" ")), (DialogKind::OpenFile, "jpg jpeg png webp".into()));

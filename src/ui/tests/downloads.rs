@@ -398,9 +398,16 @@ fn download_progress_switches_between_reported_stages() {
     harness.advance(Duration::from_millis(500));
     assert_eq!(progress(&harness).1, Some(0.25));
     assert!(shows(&harness, "25%"));
-    let row = pixels(&harness);
-    let at = |share: f32| row[(bar.w * share) as usize];
-    assert!(at(0.05) == at(0.2) && at(0.3) == at(0.95) && at(0.2) != at(0.3), "a quarter of the bar is filled");
+    // How far the noodle stands out from the page in a part of the bar.
+    let bar = progress(&harness).0;
+    let middle = bar.y + bar.h / 2.0;
+    let paper = pixel(&harness, (bar.x, middle - 12.0));
+    let ink = |from: f32, to: f32| {
+        let across = (bar.w * from) as usize..(bar.w * to) as usize;
+        across.flat_map(|x| (-4..=4).map(move |y| (bar.x + x as f32, middle + y as f32))).map(|at| pixel(&harness, at).abs_diff(paper)).max().unwrap()
+    };
+    let (filled, empty) = (ink(0.02, 0.12).min(ink(0.12, 0.23)), ink(0.27, 0.6).max(ink(0.6, 0.98)));
+    assert!(filled > empty + 20 && empty > 0, "a quarter of the noodle is filled: {filled} {empty}");
 
     report(&mut harness, 1, r#"@flacora {"event":"stage","text":"Writing tags"}"#);
     assert!(shows(&harness, "Writing Tags"));
@@ -602,7 +609,8 @@ fn pausing_the_queue_changes_its_button() {
 
 #[test]
 fn failed_links_and_logs_can_be_copied() {
-    let mut harness = harness(fixtures::queue);
+    // Tall enough for the log of the last download.
+    let mut harness = harness_at(fixtures::queue, (1180.0, 1200.0));
     click_key(&mut harness, "queue-more");
     let item = key_rect(&mut harness, "copy-failed-links");
     assert!(within(&harness, item, "Copy Failed Links"));

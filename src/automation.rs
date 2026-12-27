@@ -179,7 +179,7 @@ impl App {
                 self.success(format!("Queue finished. {summary}"));
                 self.background_opt(move || {
                     notify_rust::Notification::new()
-                        .summary("Flacora · Queue finished")
+                        .summary("NuudlTunes · Queue finished")
                         .body(&summary)
                         .show()
                         .err()
@@ -201,7 +201,7 @@ impl App {
                     Err(e) => self.error(e),
                 }
             }
-            After::Close => self.warn("Flacora stayed open because there is work to review."),
+            After::Close => self.warn("NuudlTunes stayed open because there is work to review."),
             _ => {}
         }
     }

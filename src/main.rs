@@ -1,4 +1,5 @@
-//! Flacora: a CPUI desktop app for music downloaders that install as extensions.
+//! NuudlTunes: a reskinned Flacora with quality-of-life improvements, and a desktop app for music
+//! downloaders that install as extensions.
 //! `cargo run` opens the window; `-- --snap out.png --scene queue` renders a scene without a
 //! window (`--list-scenes` lists them). Scenes show fixed data; set `FLACORA_HEADLESS_LIVE=1`
 //! to load locally installed extensions instead. `--script script.json` drives the app from
@@ -45,10 +46,22 @@ use app::App;
 use cpui::{FontSet, FontSpec, Options};
 use std::sync::atomic::{AtomicBool, Ordering};
 
-/// Flacora's icon (1024 px PNG): the window and taskbar icon and the top bar logo.
+/// NuudlTunes's icon (1024 px PNG): the window and taskbar icon and the top bar logo.
 pub const LOGO: &[u8] = include_bytes!("../assets/appicon.png");
-/// Figtree, the interface font (variable weight).
-pub const FIGTREE: &[u8] = include_bytes!("../assets/fonts/Figtree.ttf");
+/// M PLUS 2, the interface font (variable weight), in parts by script.
+const TEXT: [&[u8]; 3] = [
+    include_bytes!("../assets/fonts/MPLUS2-latin.ttf"),
+    include_bytes!("../assets/fonts/MPLUS2-latin-ext.ttf"),
+    include_bytes!("../assets/fonts/MPLUS2-extra.ttf"),
+];
+/// Dela Gothic One, for the app's name and the titles of pages, artists and albums.
+const DISPLAY: [&[u8]; 5] = [
+    include_bytes!("../assets/fonts/DelaGothicOne-latin.ttf"),
+    include_bytes!("../assets/fonts/DelaGothicOne-latin-ext.ttf"),
+    include_bytes!("../assets/fonts/DelaGothicOne-cyrillic.ttf"),
+    include_bytes!("../assets/fonts/DelaGothicOne-greek.ttf"),
+    include_bytes!("../assets/fonts/DelaGothicOne-extra.ttf"),
+];
 
 static HEADLESS: AtomicBool = AtomicBool::new(false);
 
@@ -95,6 +108,9 @@ const SCENES: &[Scene] = &[
             ("fresh", fixtures::fresh),
             ("library", fixtures::library),
             ("library-row-menu", fixtures::library_row_menu),
+            ("show-artist", fixtures::show_artist),
+            ("show-library", fixtures::show_library),
+            ("show-downloads", fixtures::show_downloads),
             ("plex-library", fixtures::plex_library),
             ("plex-connect", fixtures::plex_connect),
             ("plex-choose", fixtures::plex_choose),
@@ -174,7 +190,7 @@ const SCENES: &[Scene] = &[
             ("settings-live-defaults", fixtures::settings_live_defaults),
             ("settings-customized", fixtures::settings_customized),
             ("settings-reset-downloads", fixtures::settings_reset_downloads),
-            ("settings-matcha", fixtures::settings_matcha),
+            ("settings-nori", fixtures::settings_nori),
             ("settings-update-available", fixtures::settings_update_available),
             ("output-settings", fixtures::output_settings),
             ("settings-numbered-output", fixtures::numbered_output_settings),
@@ -196,6 +212,9 @@ const SCENES: &[Scene] = &[
             ("verifier-detail", fixtures::flac_checker_detail),
             ("loading", fixtures::loading),
             ("update-available", fixtures::update_available),
+            ("update-downloading", fixtures::update_downloading),
+            ("update-installed", fixtures::update_installed),
+            ("update-failed-download", fixtures::update_failed_download),
             ("update-checking", fixtures::update_checking),
             ("update-current", fixtures::update_current),
             ("update-failed", fixtures::update_failed),
@@ -224,7 +243,9 @@ const SCENES: &[Scene] = &[
 
 fn fonts() -> FontSet {
     let mut fonts = FontSet::default();
-    fonts.ui = vec![FontSpec::Bytes(FIGTREE)];
+    fonts.ui = TEXT.map(FontSpec::Bytes).into();
+    // The first stack: `ui::kit::DISPLAY`.
+    fonts.add(cpui::FontStack::proportional(DISPLAY.map(FontSpec::Bytes).into()));
     fonts
 }
 
@@ -233,13 +254,13 @@ fn options() -> Options {
     // The size the user left the window at, else the default.
     let kept = window_state::WindowState::load(&store::Paths::detect());
     let (width, height) = kept.map_or(window_state::DEFAULT, |kept| (kept.width, kept.height));
-    let mut options = Options::new("Flacora")
+    let mut options = Options::new("NuudlTunes")
         .size(width, height)
         .maximized(kept.is_some_and(|kept| kept.maximized))
         .min_size(w, h)
         .centered()
-        .app_id("flacora")
-        .font(FontSpec::Bytes(FIGTREE))
+        .app_id("nuudltunes")
+        .fonts(fonts())
         .keymap(ui::keymap());
     if let Ok(icon) = cpui::Bitmap::from_png(LOGO) {
         options = options.icon(icon);
@@ -252,7 +273,7 @@ fn options() -> Options {
 }
 
 /// Renders `scene` into a PNG without opening a window.
-fn snap(scene: &str, out: &str, size: (f32, f32), scale: f32, theme: Option<store::Theme>) -> Result<(), String> {
+fn snap(scene: &str, out: &str, size: (f32, f32), scale: f32, theme: Option<store::Theme>, style: Option<&str>) -> Result<(), String> {
     let Some((_, setup)) = SCENES.iter().find(|(name, _)| *name == scene) else {
         return Err(format!("unknown scene {scene}; see --list-scenes"));
     };
@@ -261,6 +282,9 @@ fn snap(scene: &str, out: &str, size: (f32, f32), scale: f32, theme: Option<stor
     setup(&mut app);
     if let Some(theme) = theme {
         app.settings.theme = theme;
+    }
+    if let Some(style) = style {
+        app.settings.theme_preset = store::ThemePreset::from_key(style);
     }
     let mut target = cpui::Offscreen::with_fonts(size.0, size.1, scale, &fonts()).map_err(|e| e.to_string())?;
     let mut ctx = cpui::Context::new(cpui::Theme::dark());
@@ -299,6 +323,7 @@ const FLAGS: &[(&str, &str)] = &[
     ("--snap", " <out.png>"),
     ("--size", " <width>x<height>"),
     ("--theme", " light|dark"),
+    ("--style", " <name>"),
     ("--scale", " <factor>"),
     ("--script", " <script.json>"),
     ("--marks", " <folder>"),
@@ -381,7 +406,7 @@ fn main() {
     }
     if let Some(out) = value("--snap") {
         let scene = value("--scene").unwrap_or_else(|| "home".into());
-        if let Err(error) = snap(&scene, &out, size, scale, theme) {
+        if let Err(error) = snap(&scene, &out, size, scale, theme, value("--style").as_deref()) {
             fail(error);
         }
         return;
@@ -390,10 +415,14 @@ fn main() {
     if args.iter().any(|arg| !arg.starts_with("-psn_")) {
         fail(format!("nothing to do with {}\n{usage}", args.join(" ")));
     }
+    if let Err(error) = store::adopt_flacora(&store::Paths::detect()) {
+        eprintln!("Flacora's settings could not be brought over: {error}");
+    }
     if let Err(error) = cpui::run(options(), App::default()) {
-        eprintln!("Flacora could not start: {error}");
+        eprintln!("NuudlTunes could not start: {error}");
         std::process::exit(1);
     }
+    updates::restart_if_asked();
 }
 
 #[cfg(test)]

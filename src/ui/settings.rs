@@ -17,6 +17,9 @@ use cpui::Ui;
 use std::path::Path;
 
 const EXTENSIONS_URL: &str = "https://rentry.org/flacora";
+const FLACORA_URL: &str = "https://github.com/spotbye/Flacora";
+const SUPPORT_URL: &str = "https://afkarxyz.gumroad.com/coffee";
+const SOURCE_URL: &str = "https://github.com/RamenNuudlss/NuudlTunes";
 const PALETTE: Lucide = Lucide::new("palette", r#"<path d="M12 22a1 1 0 0 1 0-20 10 9 0 0 1 10 9 5 5 0 0 1-5 5h-2.25a1.75 1.75 0 0 0-1.4 2.8l.3.4a1.75 1.75 0 0 1-1.4 2.8z"/><circle cx="13.5" cy="6.5" r=".5" fill="currentColor"/><circle cx="17.5" cy="10.5" r=".5" fill="currentColor"/><circle cx="6.5" cy="12.5" r=".5" fill="currentColor"/><circle cx="8.5" cy="7.5" r=".5" fill="currentColor"/>"#);
 const WRENCH: Lucide = Lucide::new("wrench", r#"<path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.106-3.105c.32-.322.863-.22.983.218a6 6 0 0 1-8.259 7.057l-7.91 7.91a1 1 0 0 1-2.999-3l7.91-7.91a6 6 0 0 1 7.057-8.259c.438.12.54.662.219.984z"/>"#);
 const LIST_ORDERED: Lucide = Lucide::new("list-ordered", r#"<path d="M11 5h10"/><path d="M11 12h10"/><path d="M11 19h10"/><path d="M4 4h1v5"/><path d="M4 9h2"/><path d="M6.5 20H3.4c0-1 2.6-1.925 2.6-3.5a1.5 1.5 0 0 0-2.6-1.02"/>"#);
@@ -69,6 +72,7 @@ enum Intent {
     ClearCovers,
     ClearHistory,
     CheckUpdate,
+    ShowUpdate,
     Open(String),
 }
 
@@ -158,6 +162,7 @@ fn apply(s: &mut App, tx: &mut Tx, intent: Intent) {
         Intent::ClearCovers => s.clear_cover_cache(),
         Intent::ClearHistory => s.clear_history(),
         Intent::CheckUpdate => s.recheck_app_update(),
+        Intent::ShowUpdate => s.open_update(),
         Intent::Open(url) => super::open_url(s, tx, &url),
     }
 }
@@ -489,9 +494,9 @@ fn appearance(s: &App, ui: &mut Ui<'_>, out: &mut Vec<Intent>) {
         |ui| {
             ui.key("setting-theme-preset", |ui| {
                 ui.column().w_fill().px(14).py(10).gap(10).children(|ui| {
-                    kit::row_text(ui, "Theme", None);
-                    kit::choices(ui, "Theme", |ui| {
-                        let cards = ui.flow().w_fill().gap(8).children_with_response(|ui| {
+                    kit::row_text(ui, "Style", None);
+                    kit::choices(ui, "Style", |ui| {
+                        let cards = ui.flow().w_fill().gap(16).children_with_response(|ui| {
                             for preset in ThemePreset::ALL {
                                 if swatch(ui, preset, p.dark, s.settings.theme_preset == preset) {
                                     out.push(Intent::Preset(preset));
@@ -503,8 +508,8 @@ fn appearance(s: &App, ui: &mut Ui<'_>, out: &mut Vec<Intent>) {
                 });
             });
             kit::separator(ui);
-            let detail = if s.settings.theme_preset == ThemePreset::Gothic {
-                "Gothic uses a dark palette in every mode."
+            let detail = if s.settings.theme_preset == ThemePreset::SpicyMiso {
+                "Spicy Miso looks the same in every mode."
             } else {
                 ""
             };
@@ -529,32 +534,16 @@ fn swatch(ui: &mut Ui<'_>, preset: ThemePreset, dark: bool, selected: bool) -> b
     let response = kit::keyed(ui, format_args!("theme-preset-{}", preset.key()), |ui| {
         let area = ui
             .column()
-            .w(88)
-            .p(6)
-            .gap(6)
-            .rounded(theme::RADIUS_GROUP)
-            .bg(if selected { p.selected } else { p.card })
-            .border(if selected { 2 } else { 1 }, if selected { p.accent } else { p.separator })
-            .hover(|st| if selected { st } else { st.bg(p.press_over(p.card)) });
-        kit::press(area, As::Choice(selected), theme::RADIUS_GROUP, preset.label(), |ui| {
-            ui.row().w_fill().h(46).p(4).gap(4).rounded(theme::RADIUS_ROW).bg(colors.frame).children(|ui| {
-                ui.column().w(22).h_fill().rounded(4).bg(colors.card).p(4).gap(3).children(|ui| {
-                    ui.row().w_fill().h(4).rounded(2).bg(colors.accent).children(|_| {});
-                    ui.row().w_fill().h(4).rounded(2).bg(colors.text_dim).children(|_| {});
-                    ui.row().w_fill().h(4).rounded(2).bg(colors.text_dim).children(|_| {});
-                });
-                ui.column().w_fill().h_fill().rounded(4).bg(colors.card).p(5).gap(4).children(|ui| {
-                    ui.row().w(36).h(5).rounded(2).bg(colors.text).children(|_| {});
-                    ui.row().w_fill().h(4).rounded(2).bg(colors.text_dim).children(|_| {});
-                    ui.row().w(18).h(8).rounded(3).bg(colors.accent_fill).children(|_| {});
-                });
+            .w(132)
+            .gap(6);
+        // A cover, its name and the noodle, in the style's own colours.
+        kit::press(area, As::Choice(selected), theme::RADIUS_ROW, preset.label(), |ui| {
+            ui.column().w_fill().h(96).p(12).justify_between().bg(colors.card).border(if selected { 3 } else { 1 }, if selected { p.text } else { p.border }).children(|ui| {
+                kit::display(ui, "Aa", 28.0, colors.text);
+                let noodle = icons::noodle(ui, 100.0, 10.0, colors.accent);
+                ui.image(&noodle).size(100, 10);
             });
-            ui.row().w_fill().gap(4).items_center().children(|ui| {
-                ui.text(preset.label()).text_sm().font_medium().w_fill().truncate().text_color(if selected { p.text } else { p.text_muted });
-                if selected {
-                    kit::icon(ui, icons::CHECK, 13.0, p.accent);
-                }
-            });
+            ui.text(preset.label()).font_medium().w_fill().truncate().text_color(if selected { p.text } else { p.text_muted });
         })
     });
     crate::ui::kit::tip(ui, &response, preset.label());
@@ -889,14 +878,12 @@ fn about(s: &App, ui: &mut Ui<'_>, out: &mut Vec<Intent>) {
     section(ui, "about", |_| {}, |ui| {
         ui.key("setting-app-version", |ui| {
             kit::group_row(ui, |ui| {
-                ui.row().size(32, 32).rounded(theme::RADIUS_GROUP).bg(p.card).border(1, p.separator).center().children(|ui| {
-                    if !kit::logo(ui, s.logo.as_ref(), 20.0) {
-                        kit::icon(ui, icons::DISC, 18.0, p.accent);
-                    }
-                });
+                if !kit::logo(ui, s.logo.as_ref(), 56.0) {
+                    kit::icon(ui, icons::NARUTOMAKI, 52.0, p.accent);
+                }
                 ui.column().w_fill().gap(2).layout_priority(0.5).children(|ui| {
                     ui.row().gap(8).items_center().children(|ui| {
-                        ui.text("Flacora").font_semibold().text_color(p.text);
+                        kit::display(ui, "NuudlTunes", 20.0, p.text);
                         kit::pill(ui, &format!("v{}", crate::updates::CURRENT_VERSION), Tone::Neutral);
                         if let Some(release) = &s.available_update {
                             kit::pill_icon(ui, icons::CLOUD_DOWNLOAD, &format!("v{} Available", release.version), Tone::Accent);
@@ -911,9 +898,9 @@ fn about(s: &App, ui: &mut Ui<'_>, out: &mut Vec<Intent>) {
                         ui.text(detail).text_sm().text_color(p.text_muted);
                     }
                 });
-                if let Some(release) = &s.available_update {
-                    if kit::button(ui, "open-app-update", "Get Update", Some(icons::EXTERNAL_LINK), Variant::Primary).clicked() {
-                        out.push(Intent::Open(release.url.to_string()));
+                if s.available_update.is_some() {
+                    if kit::button(ui, "open-app-update", "Update", Some(icons::CLOUD_DOWNLOAD), Variant::Primary).clicked() {
+                        out.push(Intent::ShowUpdate);
                     }
                 } else if s.checking_app_update {
                     ui.spinner().size(14);
@@ -921,6 +908,21 @@ fn about(s: &App, ui: &mut Ui<'_>, out: &mut Vec<Intent>) {
                     out.push(Intent::CheckUpdate);
                 }
             });
+        });
+        kit::separator(ui);
+        setting(ui, "setting-credit", "Based on Flacora", "NuudlTunes is a reskinned Flacora with quality-of-life improvements. Flacora is by spotbye and afkarxyz, under the GPLv3.", |ui| {
+            if kit::button(ui, "open-flacora", "View Flacora", Some(icons::EXTERNAL_LINK), Variant::Outline).clicked() {
+                out.push(Intent::Open(FLACORA_URL.into()));
+            }
+            if kit::button(ui, "support-flacora", "Support Its Developer", Some(icons::COFFEE), Variant::Outline).clicked() {
+                out.push(Intent::Open(SUPPORT_URL.into()));
+            }
+        });
+        kit::separator(ui);
+        setting(ui, "setting-source", "Source Code", "Free to use, change and share under the GPLv3.", |ui| {
+            if kit::button(ui, "open-source", "View on GitHub", Some(icons::EXTERNAL_LINK), Variant::Outline).clicked() {
+                out.push(Intent::Open(SOURCE_URL.into()));
+            }
         });
         kit::separator(ui);
         setting(ui, "setting-links", "Get Extensions", "Download a .fext package and drop it on the Extensions page.", |ui| {
