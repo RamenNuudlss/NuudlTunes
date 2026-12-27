@@ -36,6 +36,10 @@ NuudlTunes downloads nothing by itself. It uses the same `.fext` extension packa
 - Songs you already have are left out, links are used as they are, and the rest are looked up in the service chosen in Browse. What it found is listed by name before you download it, and anything it cannot find can be saved as a new CSV.
 - A list may hold a whole library of up to 100,000 songs. Up to 10,000 new ones are taken at a time.
 
+**Quality**
+- One choice on Downloads for everything new: Best Available, Hi-Res Only or CD, whichever extension ends up with the song.
+- Click the quality of a song in the queue to change it, or **Change Quality** for all that wait.
+
 **Artists you follow**
 - Follow an artist and new releases are collected for you while the app is open.
 - The **Artists** page lists everyone you follow, with downloading new releases on or off for each of them. It is off until you turn it on.

@@ -13,6 +13,7 @@ use kit::group;
 
 pub(super) mod queue;
 mod pending;
+mod quality;
 mod tools;
 
 /// How many jobs are in each state.
@@ -197,6 +198,9 @@ fn empty(s: &mut App, ui: &mut Ui<'_>) {
 
 // ------------------------------------------------------------------ composer
 
+/// Windows from this width on have room for the names of the link box's tools.
+const ROOMY: f32 = 1200.0;
+
 /// Valid URLs currently in the link box.
 fn pasted_links(s: &App) -> Vec<String> {
     s.url.text.split_whitespace().filter(|w| crate::extensions::url_host(w).is_some()).map(str::to_owned).collect()
@@ -258,7 +262,7 @@ fn composer(s: &mut App, ui: &mut Ui<'_>, tx: &mut Tx) {
                     let open = s.automation.open;
                     let clock = kit::glyph(ui, icons::CLOCK, if open { pal().accent } else { pal().text_muted });
                     // A small window needs the room for the link's extensions.
-                    let pressed = if ui.window_size().0 < 900.0 {
+                    let pressed = if ui.window_size().0 < ROOMY {
                         kit::toggle_icon_button(ui, "queue-options", icons::CLOCK, "Schedule Queue", open)
                     } else {
                         kit::chip(ui, "queue-options", "Schedule Queue", Some(&clock), open)
@@ -268,7 +272,7 @@ fn composer(s: &mut App, ui: &mut Ui<'_>, tx: &mut Tx) {
                     }
                     let list = kit::glyph(ui, icons::FILE_UP, p.text_muted);
                     let help = "Import a CSV List of Songs, such as an Exported Playlist";
-                    let pressed = if ui.window_size().0 < 900.0 {
+                    let pressed = if ui.window_size().0 < ROOMY {
                         kit::icon_button(ui, "import-list", icons::FILE_UP, help).clicked()
                     } else {
                         kit::chip(ui, "import-list", "Import CSV", Some(&list), false)
@@ -276,6 +280,7 @@ fn composer(s: &mut App, ui: &mut Ui<'_>, tx: &mut Tx) {
                     if pressed {
                         s.choose_import(tx);
                     }
+                    quality::default(s, ui);
                 }
                 ui.row().w_fill().gap(8).items_center().flex_wrap().layout_priority(0.5).children(|ui| {
                     route(s, ui, &links, collection);
@@ -466,6 +471,8 @@ fn route(s: &mut App, ui: &mut Ui<'_>, links: &[String], collection: bool) {
         .manifest
         .options
         .iter()
+        // The quality chosen for all downloads takes the place of the extension's own.
+        .filter(|option| s.settings.quality.is_none() || !crate::quality::is_quality(option))
         .map(|option| {
             (
                 option.key.clone(),

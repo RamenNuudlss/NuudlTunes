@@ -245,6 +245,8 @@ pub struct Settings {
     pub preferred: BTreeMap<String, String>,
     /// Last choice per "<extension id>/<option key>".
     pub options: BTreeMap<String, String>,
+    /// What new downloads ask for; none leaves it to `options`.
+    pub quality: Option<crate::extensions::AudioQuality>,
 }
 
 impl Default for Settings {
@@ -260,7 +262,7 @@ impl Default for Settings {
             speed_limit: 0,
             volume: DEFAULT_VOLUME,
             resolver_failover: true, downloader_failover: false, destination_services: Vec::new(), force_destination: false, retry_limit: 3, job_timeout_seconds: 900, theme: Theme::System,
-            theme_preset: ThemePreset::default(), update_seen: String::new(), preferred: BTreeMap::new(), options: BTreeMap::new(),
+            theme_preset: ThemePreset::default(), update_seen: String::new(), quality: None, preferred: BTreeMap::new(), options: BTreeMap::new(),
         }
     }
 }
@@ -329,6 +331,7 @@ pub fn load_settings(paths: &Paths) -> Settings {
         volume: json["volume"].as_f64().map_or(DEFAULT_VOLUME, |volume| volume.clamp(0.0, 1.0) as f32),
         theme: Theme::ALL.into_iter().find(|t| json["theme"].as_str() == Some(t.key())).unwrap_or_default(),
         theme_preset: json["theme_preset"].as_str().map(ThemePreset::from_key).unwrap_or_default(),
+        quality: serde_json::from_value(json["quality"].clone()).unwrap_or_default(),
         update_seen: json["update_seen"].as_str().unwrap_or_default().to_owned(),
         preferred: map("preferred"),
         options: map("options"),
@@ -363,6 +366,7 @@ pub fn save_settings(paths: &Paths, settings: &Settings) -> Result<(), String> {
             "theme": settings.theme.key(),
             "theme_preset": settings.theme_preset.key(),
             "update_seen": settings.update_seen,
+            "quality": settings.quality,
             "preferred": settings.preferred,
             "options": settings.options,
         });

@@ -1407,6 +1407,17 @@ pub fn catalog_gather(s: &mut App) {
     s.catalog.gather = Some(crate::catalog::gather::Gather::sample());
 }
 
+/// A queue whose songs ask for different qualities, with the menu of one open.
+pub fn queue_quality(s: &mut App) {
+    use crate::extensions::AudioQuality;
+    queue(s);
+    s.settings.quality = Some(AudioQuality::Best);
+    for (job, goal) in s.jobs.iter_mut().zip([AudioQuality::Best, AudioQuality::Best, AudioQuality::Hires]) {
+        job.control.goal = Some(goal);
+    }
+    s.quality_menu = Some(3);
+}
+
 /// A CSV list being looked up.
 pub fn import_running(s: &mut App) {
     queue(s);

@@ -32,6 +32,11 @@ pub struct Control {
     pub checkpoint: Option<crate::resume::Checkpoint>,
     pub quality: Option<crate::extensions::AudioQuality>,
     pub allow_lower_quality: bool,
+    /// What the user asked for; none goes by the options of each extension.
+    pub goal: Option<crate::extensions::AudioQuality>,
+    /// Set while a transfer stops to start over in another quality.
+    #[serde(skip)]
+    pub restart_as: Option<Option<crate::extensions::AudioQuality>>,
     pub attempts: Vec<Attempt>,
     pub auto_attempts: u8,
     pub tried: Vec<String>,
@@ -105,6 +110,8 @@ impl App {
         if failure.code == "rate_limited" {
             self.provider_cooldowns.insert(job.extension.manifest.id.clone(), time.saturating_add(failure.retry_after.unwrap_or(60).max(1)));
         }
+        if self.settle_for_cd(index, &failure.code) { return; }
+        let job = &mut self.jobs[index];
         if job.control.auto_attempts >= self.settings.retry_limit { return; }
         let kind = job.extension.manifest.kind;
         let can_failover = matches!(failure.code.as_str(), "unknown" | "network" | "timeout" | "service_unavailable" | "unsupported" | "not_found" | "no_usable_links");
@@ -150,6 +157,7 @@ impl App {
     fn compatible_downloader_picks_for(&self,index:usize,manifest:&crate::extensions::Manifest,service:Option<&'static crate::services::Service>) -> Option<Vec<usize>> {
         use crate::extensions::AudioQuality;
         let job = &self.jobs[index];
+        if let Some(goal) = job.control.goal { return self.picks_for_goal(manifest, service, goal); }
         let goal = job.control.quality?;
         let mut picks: Vec<usize> = manifest.options.iter().map(|option| self.pick_index(&manifest.id, option)).collect();
         for (key, value) in &job.option_values {

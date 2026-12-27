@@ -946,3 +946,32 @@ fn songs_in_the_link_box_are_listed_by_name_and_can_be_taken_out() {
     harness.frame();
     assert!(shows(&harness, "120 Songs Ready") && has_button(&harness, "Show More (70 Below)"));
 }
+
+// ------------------------------------------------------------------ quality
+
+#[test]
+fn quality_is_chosen_for_new_songs_one_song_or_all_that_wait() {
+    use crate::extensions::AudioQuality;
+    let mut harness = harness(fixtures::queue);
+    assert!(has_key(&mut harness, "quality") && has_key(&mut harness, "quality-1"));
+    assert!(!has_key(&mut harness, "quality-4"), "a saved song has its quality");
+
+    click_key(&mut harness, "quality-2");
+    assert!(shows(&harness, "24-bit where there is one, else CD"));
+    click_key(&mut harness, "quality-menu-2-2");
+    assert_eq!(harness.app.jobs[1].control.goal, Some(AudioQuality::Cd));
+    assert_eq!(harness.app.jobs[2].control.goal, None, "the others stay");
+    assert!(harness.app.quality_menu.is_none() && !has_key(&mut harness, "quality-menu-2-2"));
+
+    click_key(&mut harness, "queue-quality");
+    click_key(&mut harness, "queue-quality-menu-0");
+    let goals: Vec<_> = harness.app.jobs.iter().map(|job| job.control.goal).collect();
+    assert_eq!(goals, [None, Some(AudioQuality::Best), Some(AudioQuality::Best), None, None], "what runs, is saved or failed is left alone");
+
+    // Escape and a press outside close a menu.
+    click_key(&mut harness, "quality-3");
+    assert_eq!(harness.app.quality_menu, Some(3));
+    harness.key(cpui::Key::Escape);
+    harness.frame();
+    assert!(harness.app.quality_menu.is_none());
+}

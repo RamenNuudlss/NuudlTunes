@@ -18,6 +18,8 @@ enum Act {
     Reveal(String),
     Earlier,
     Later,
+    QualityMenu(Option<u64>),
+    Quality(u64, Option<crate::extensions::AudioQuality>),
     /// Loads the picture Browse had for a track, by its link.
     Artwork(String),
     Cover(String),
@@ -54,6 +56,7 @@ pub(super) fn queue(s: &mut App, ui: &mut Ui<'_>, c: &Counts) {
                 if c.active > 1 && kit::button(ui, "cancel-all", "Cancel All", Some(icons::CIRCLE_STOP), Variant::Outline).clicked() {
                     s.confirm_action = Some(ConfirmAction::CancelAll);
                 }
+                quality::of_queue(s, ui);
                 let waiting = s.downloads().any(|j| j.status == Status::Queued || (s.queue_paused && !j.is_finished()));
                 if waiting {
                     let (label, glyph, variant, help) = if s.queue_paused {
@@ -101,6 +104,11 @@ fn apply(s: &mut App, ui: &mut Ui<'_>, acts: Vec<Act>) {
             Act::Play(file) => s.play_file(&file),
             Act::Reveal(file) => s.reveal(&file),
             Act::Cover(path) => s.request_history_cover(&path),
+            Act::QualityMenu(open) => s.quality_menu = open,
+            Act::Quality(id, goal) => {
+                s.quality_menu = None;
+                s.set_job_quality(id, goal);
+            }
             Act::Earlier => s.queue_more.0 += 1,
             Act::Later => s.queue_more.1 += 1,
             Act::Artwork(url) => s.request_catalog_artwork(&url),
@@ -334,6 +342,14 @@ fn job_row(s: &App, ui: &mut Ui<'_>, job: &Job, first_queued: Option<u64>, pictu
                 ui.text(&title).font_medium().text_color(p.text).truncate();
                 ui.text(subtitle.join(" · ")).text_sm().text_color(p.text_muted).truncate();
             });
+            if job.status != Status::Done && !job.cancelling && job.control.plex_skip.is_none() {
+                match quality::of_job(ui, job, s.quality_menu == Some(job.id)) {
+                    Some(quality::Picked::Toggle) => acts.push(Act::QualityMenu((s.quality_menu != Some(job.id)).then_some(job.id))),
+                    Some(quality::Picked::Close) => acts.push(Act::QualityMenu(None)),
+                    Some(quality::Picked::Set(goal)) => acts.push(Act::Quality(job.id, goal)),
+                    None => {}
+                }
+            }
             source(s, ui, job, &by);
             status(ui, job, s.queue_paused);
             actions(ui, job, first_queued, acts);

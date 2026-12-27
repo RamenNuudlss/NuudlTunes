@@ -1035,13 +1035,26 @@ pub fn popup_menu(ui: &mut Ui<'_>, key: &str, trigger: &Response, button: &Respo
     false
 }
 
-/// One entry of a [`popup_menu`]; true when chosen.
-pub fn menu_item(ui: &mut Ui<'_>, key: impl Display, glyph: Lucide, label: &str, danger: bool) -> bool {
+/// One of several values in a [`popup_menu`], with a line about it; true when chosen.
+pub fn menu_choice(ui: &mut Ui<'_>, key: impl Display, label: &str, help: &str, on: bool) -> bool {
     let p = pal();
-    let response = pressable(ui, key, As::MenuItem, label, |ui| {
-        icon(ui, glyph, 15.0, if danger { p.error } else { p.text_muted });
-        ui.text(label).text_color(if danger { p.error } else { p.text });
+    let name = if on { format!("{label}, chosen. {help}") } else { format!("{label}. {help}") };
+    let response = pressable(ui, key, As::MenuItem, name, |ui| {
+        ui.row().size(15, 15).children(|ui| {
+            if on {
+                icon(ui, icons::CHECK, 15.0, p.accent);
+            }
+        });
+        ui.column().w_fill().children(|ui| {
+            ui.text(label).text_color(p.text);
+            ui.text(help).text_sm().text_color(p.text_muted);
+        });
     });
+    note_menu_press(ui, &response)
+}
+
+/// Keeps the keyboard with an open menu; true when its entry was chosen.
+fn note_menu_press(ui: &mut Ui<'_>, response: &Press) -> bool {
     if let Some((button, drawn, focused)) = MENU.get() {
         MENU.set(Some((button, drawn, focused || response.control().focused())));
         if response.clicked() {
@@ -1050,5 +1063,15 @@ pub fn menu_item(ui: &mut Ui<'_>, key: impl Display, glyph: Lucide, label: &str,
         }
     }
     response.clicked()
+}
+
+/// One entry of a [`popup_menu`]; true when chosen.
+pub fn menu_item(ui: &mut Ui<'_>, key: impl Display, glyph: Lucide, label: &str, danger: bool) -> bool {
+    let p = pal();
+    let response = pressable(ui, key, As::MenuItem, label, |ui| {
+        icon(ui, glyph, 15.0, if danger { p.error } else { p.text_muted });
+        ui.text(label).text_color(if danger { p.error } else { p.text });
+    });
+    note_menu_press(ui, &response)
 }
 

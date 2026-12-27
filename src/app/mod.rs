@@ -262,6 +262,8 @@ pub struct App {
     /// The same for the songs behind the links in the box.
     pub pending_more: usize,
     pub queue_menu_open: bool,
+    /// The track whose quality menu is open, or 0 for that of the whole queue.
+    pub quality_menu: Option<u64>,
     /// The Library row whose actions menu is open.
     pub library_menu: Option<usize>,
     /// The player fills the window, with the lyrics.
@@ -390,6 +392,7 @@ impl Default for App {
             queue_more: (0, 0),
             pending_more: 0,
             queue_menu_open: false,
+            quality_menu: None,
             library_menu: None,
             player_full: false,
             player_queue: false,

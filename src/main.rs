@@ -27,6 +27,7 @@ mod player;
 mod plex;
 mod preset;
 mod protocol;
+mod quality;
 mod queue;
 mod recovery;
 mod resume;
@@ -211,6 +212,7 @@ const SCENES: &[Scene] = &[
             ("verifier-options", fixtures::flac_checker_options),
             ("verifier-detail", fixtures::flac_checker_detail),
             ("loading", fixtures::loading),
+            ("queue-quality", fixtures::queue_quality),
             ("import-running", fixtures::import_running),
             ("import-done", fixtures::import_done),
             ("import-ready", fixtures::import_ready),

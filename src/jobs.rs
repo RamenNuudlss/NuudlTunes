@@ -389,6 +389,7 @@ impl App {
             if let Some(item) = self.take_named(&job.original_url) {
                 job.name_after(item);
             }
+            self.aim_or_fail(&mut job, self.settings.quality);
             job.control.plex_allowed = self.plex.take_allowed(&job.original_url);
             self.forget_later(&job.original_url);
             self.jobs.push(job);
@@ -518,6 +519,7 @@ impl App {
         if let Some(item) = self.take_named(&job.original_url) {
             job.name_after(item);
         }
+        self.aim_or_fail(&mut job, self.settings.quality);
         let label = if title.trim().is_empty() {
             "track".to_owned()
         } else {
@@ -979,6 +981,7 @@ impl App {
                         }
                     }
                 }
+                self.restart_in_quality(index);
                 if let Status::Failed(message) = &self.jobs[index].status {
                     let failure = self.jobs[index].control.failure.clone()
                         .unwrap_or_else(|| crate::protocol::Failure::new("unknown", message.clone()));
@@ -1244,6 +1247,7 @@ impl App {
         };
         let Some(extension) = self.enabled_extensions().find(|item| item.manifest.id == *id).cloned() else { return };
         let original = extensions::url_host(&self.jobs[index].original_url).and_then(|host| self.detect_service(&host));
+        let goal = self.jobs[index].control.goal;
         let picks: Vec<usize> = extension.manifest.options.iter().map(|option| self.pick_index(id, option)).collect();
         let job = &mut self.jobs[index];
         let failed = job.service.filter(|_| job.extension.manifest.kind == Kind::Downloader);
@@ -1272,6 +1276,11 @@ impl App {
         }
         job.picks = picks;
         job.extension = extension;
+        if goal.is_some() {
+            let mut job = self.jobs.remove(index);
+            self.aim_or_fail(&mut job, goal);
+            self.jobs.insert(index, job);
+        }
         self.pump();
     }
 
@@ -1300,11 +1309,18 @@ impl App {
         let job = &self.jobs[index];
         if job.control.ambiguous { return; }
         let services: Vec<_> = job.batch_service.into_iter().chain(job.control.destinations.iter().filter_map(|key| crate::services::by_name(key))).collect();
+        let mut found = Vec::new();
         for service in services {
             let Some(choice) = job.choices.iter().find(|choice| choice.service == service) else { continue };
-            let Some(downloader) = extensions::url_host(&choice.url).and_then(|host| self.selected_for(&host)).cloned() else { continue };
-            self.queue_resolved_job(index, service, choice.url.clone(), downloader);
-            return;
+            let Some(host) = extensions::url_host(&choice.url) else { continue };
+            let Some(downloader) = self.selected_for(&host).cloned() else { continue };
+            let fits = self.can_bring_quality(&host, &downloader, Some(service), job.control.goal);
+            found.push((fits, service, choice.url.clone(), downloader));
+        }
+        // The first allowed service with the wanted quality; the first of all says why there is none.
+        let at = found.iter().position(|(fits, ..)| *fits).unwrap_or(0);
+        if let Some((_, service, url, downloader)) = found.into_iter().nth(at) {
+            self.queue_resolved_job(index, service, url, downloader);
         }
     }
 
@@ -1343,6 +1359,11 @@ impl App {
         }
         job.choices.clear();
         job.status = Status::Queued;
+        if let Some(goal) = job.control.goal {
+            let mut job = self.jobs.remove(index);
+            self.aim_or_fail(&mut job, Some(goal));
+            self.jobs.insert(index, job);
+        }
     }
 
     /// Adds a finished job to the history and finds its cover when it has none yet.
@@ -1450,6 +1471,7 @@ impl App {
         match job.status {
             Status::Running => {
                 job.cancelling = true;
+                job.control.restart_as = None;
                 if let Some(handle) = job.handle.take() {
                     handle.cancel();
                 }
@@ -1469,7 +1491,7 @@ impl App {
             return;
         }
         let Some(job) = self.jobs.iter_mut().find(|j| j.id == job_id && j.is_finished()) else { return };
-        if job.options_need_review
+        if job.options_need_review && job.control.goal.is_none()
             && let Some(live) = self.installed.iter().find(|item| item.manifest.id == job.extension.manifest.id) {
                 job.picks = live.manifest.options.iter().map(|option| self.settings.options.get(&format!("{}/{}", live.manifest.id, option.key))
                     .and_then(|value| option.choices.iter().position(|choice| choice.value == *value)).unwrap_or_else(|| option.default_index())).collect();
@@ -1479,6 +1501,8 @@ impl App {
                 job.control.allow_lower_quality = lower;
                 job.options_need_review = false;
         }
+        // A quality of the track's own has set the options already.
+        job.options_need_review &= job.control.goal.is_none();
         if job.control.recovery.is_some() {
             self.recover_completed_output(job_id);
             return;

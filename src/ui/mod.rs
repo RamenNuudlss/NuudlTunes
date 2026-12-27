@@ -428,7 +428,7 @@ fn commands(s: &mut App, ui: &mut Ui<'_>, tx: &mut Tx) {
 
 /// Escape: closes the innermost panel, selection or mode.
 fn dismiss(s: &mut App) {
-    if std::mem::take(&mut s.player_full) || std::mem::take(&mut s.queue_menu_open) || s.library_menu.take().is_some() || s.confirm_action.take().is_some() {
+    if std::mem::take(&mut s.player_full) || std::mem::take(&mut s.queue_menu_open) || s.quality_menu.take().is_some() || s.library_menu.take().is_some() || s.confirm_action.take().is_some() {
         return;
     }
     if s.track_inspector.take().is_some() || s.lookup_picker.take().is_some() || s.lookup_details.take().is_some() || s.extension_settings.take().is_some() {

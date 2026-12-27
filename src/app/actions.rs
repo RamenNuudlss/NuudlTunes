@@ -22,6 +22,7 @@ pub enum HelperAction {
 impl App {
     pub fn dismiss_page_overlays(&mut self) {
         self.queue_menu_open = false;
+        self.quality_menu = None;
         self.library_menu = None;
         self.settings_picker_open = None;
         self.confirm_action = None;
@@ -169,7 +170,10 @@ impl App {
     pub fn selected_for(&self, host: &str) -> Option<&Installed> {
         let candidates = self.candidates_for(host);
         let preferred = self.settings.preferred.get(&self.service_key(host));
-        candidates.iter().find(|i| Some(&i.manifest.id) == preferred).or(candidates.first()).copied()
+        let service = self.detect_service(host);
+        candidates.iter().find(|i| Some(&i.manifest.id) == preferred)
+            .or_else(|| candidates.iter().find(|i| self.quality_favours(i, service)))
+            .or(candidates.first()).copied()
     }
 
     pub fn route_needs_update(&self, host: &str) -> bool {

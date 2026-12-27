@@ -414,6 +414,17 @@ fn packages_with_symlinks_or_excessive_size_are_rejected() {
 }
 
 #[test]
+fn the_chosen_quality_is_kept() {
+    use crate::extensions::AudioQuality;
+    let temp = tempfile::tempdir().unwrap();
+    let paths = Paths { root: temp.path().into() };
+    for quality in [None, Some(AudioQuality::Best), Some(AudioQuality::Hires), Some(AudioQuality::Cd)] {
+        save_settings(&paths, &Settings { quality, ..Settings::default() }).unwrap();
+        assert_eq!(load_settings(&paths).quality, quality);
+    }
+}
+
+#[test]
 fn settings_clamp_concurrency_and_ignore_empty_output() {
     let (_guard, paths) = temp_root("concurrency");
     fs::write(paths.settings(), r#"{"output":"   ","max_concurrent_jobs":99}"#).unwrap();

@@ -2,6 +2,12 @@
 
 The section of a version is shown in the app when it offers the update.
 
+## 1.3.0
+
+- Choose the quality of new downloads in one place on Downloads: Best Available, Hi-Res Only or CD
+- Change the quality of any song in the queue, or of all that wait; a song that is downloading starts over
+- Best Available takes CD where a service has nothing higher, instead of failing
+
 ## 1.2.0
 
 - Songs in the link box are listed by name and cover before you download them, and can be taken out one by one
