@@ -1,6 +1,7 @@
 //! The window in Winc's layout: a frame with a top bar, a sidebar island and a page island side
 //! by side, and a status bar along the bottom. Pages live in their own modules.
 
+mod background;
 mod catalog;
 mod checker;
 pub mod chrome;
@@ -77,6 +78,10 @@ pub struct Shell {
     epoch: Option<std::time::Instant>,
     /// The window's size, kept for the next launch; not in headless runs.
     window: Option<crate::window_state::Memory>,
+    /// Wakes the app for what is due while no frames are drawn; not in headless runs.
+    alarm: Option<background::Alarm>,
+    /// What was asked of the window between frames.
+    effects: Vec<Effect>,
 }
 
 impl Shell {
@@ -118,6 +123,10 @@ impl cpui::App for App {
         frame(self, ui);
     }
 
+    fn update(&mut self, app: &mut cpui::AppControl<'_>) {
+        background::update(self, app);
+    }
+
     fn close_requested(&mut self, _window: cpui::Window) -> bool {
         close_request(self)
     }
@@ -154,6 +163,9 @@ fn frame(s: &mut App, ui: &mut Ui<'_>) {
         }
     }
     if !crate::headless() {
+        if s.shell.alarm.is_none() {
+            s.shell.alarm = Some(background::Alarm::new(compat::waker(ui.waker())));
+        }
         let memory = s.shell.window.get_or_insert_with(|| {
             crate::window_state::Memory::new(crate::window_state::WindowState::load(&s.paths))
         });
@@ -164,24 +176,15 @@ fn frame(s: &mut App, ui: &mut Ui<'_>) {
     }
     let now = clock(s);
     let mut tx = Tx::new();
+    tx.effects.append(&mut s.shell.effects);
 
     finish_dialogs(s, ui, &mut tx);
-    s.drain_with(now, &mut tx);
-    s.flac_checker.poll();
-    s.poll_player(now, &mut tx);
-    s.poll_workflow(now, &mut tx);
-    s.poll_lookups();
-    s.poll_finishing();
+    background::work(s, now, &mut tx);
     // A drag is saved once, as it ends.
     if s.volume_unsaved && !ui.input().down {
         s.volume_unsaved = false;
         s.save_settings();
     }
-    s.poll_automation(now, &mut tx);
-    s.poll_counts();
-    s.poll_import();
-    s.poll_artists(now, &mut tx);
-    s.poll_update(now, &mut tx);
     s.tick_notifications(now, &mut tx);
 
     apply_theme(s, ui);
@@ -290,6 +293,7 @@ fn apply(s: &mut App, ui: &mut Ui<'_>, tx: Tx, now: f64) {
         // Keep progress, spinners and elapsed times moving.
         ui.request_repaint_after(Duration::from_millis(500));
     }
+    s.shell.ring_after_frame(tx.wake, now);
 }
 
 fn dialog(kind: DialogKind, options: &FileDialogOptions) -> FileDialog {

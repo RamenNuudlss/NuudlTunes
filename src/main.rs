@@ -10,6 +10,8 @@
 mod app;
 mod automation;
 mod catalog;
+#[cfg(debug_assertions)]
+mod check_minimized;
 mod compat;
 mod extensions;
 mod extension_updates;
@@ -356,6 +358,11 @@ fn unknown_flag(args: &[String]) -> Option<&str> {
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
+    #[cfg(debug_assertions)]
+    if args.iter().any(|arg| arg == "--check-minimized") {
+        check_minimized::run();
+        return;
+    }
     // A mistyped option must not open the app on the user's own data.
     let flags: Vec<String> = FLAGS.iter().map(|(flag, value)| format!("  {flag}{value}")).collect();
     let usage = format!("Options for headless runs:\n{}", flags.join("\n"));

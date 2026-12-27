@@ -93,6 +93,11 @@ jobs:
           echo "APPIMAGETOOL=$RUNNER_TEMP/appimagetool" >> "$GITHUB_ENV"
       - name: Test the updater on this system
         run: cargo test --locked updates::tests
+      - name: Run a queue in a minimized window
+        if: runner.os == 'Windows'
+        env:
+          NUUDLTUNES_HOME: ${{ runner.temp }}/minimized
+        run: cargo run --locked -- --check-minimized
       - name: Build and package
         run: cargo run --locked -p xtask -- --platform "${{ matrix.platform }}"
       - name: Upload build artifact

@@ -2,6 +2,11 @@
 
 The section of a version is shown in the app when it offers the update.
 
+## 1.3.1
+
+- Downloads go on while the window is minimized; before, the next song waited until the window was opened again
+- The same goes for retries, scheduled queues, CSV imports, followed artists and the player's next track
+
 ## 1.3.0
 
 - Choose the quality of new downloads in one place on Downloads: Best Available, Hi-Res Only or CD
