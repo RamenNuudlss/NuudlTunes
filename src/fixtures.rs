@@ -1403,6 +1403,7 @@ pub fn catalog_artists(s: &mut App) {
     };
     s.settings.saved.artists = vec![artist("Sample Artist", crate::jobs::now()), artist("New Artist", 0), artist("Another Artist", 1)];
     s.catalog.follows.errors.insert(s.settings.saved.artists[2].url.clone(), "The catalog request timed out.".into());
+    s.settings.saved.artists[0].auto = true;
     s.settings.saved.artists[0].latest = Some(("Brand New Single".into(), crate::jobs::now()));
     s.page = Page::Artists;
 }

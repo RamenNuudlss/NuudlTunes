@@ -10,11 +10,19 @@ pub(in crate::ui) fn page(s: &mut App, ui: &mut Ui<'_>) {
     let mut check = false;
     let checking = s.watching().is_some();
     let mut body_acts = Acts::default();
+    let mut auto_all = None;
     kit::page(
         ui,
         "artists-page",
         status.as_deref(),
-        |ui| check = kit::button_if(ui, "artists-check", if checking { "Checking…" } else { "Check Now" }, Some(icons::REFRESH_CW), Variant::Outline, !checking),
+        |ui| {
+            let mut all = s.settings.saved.artists.iter().all(|artist| artist.auto);
+            ui.text("Auto-Download All").text_sm().text_color(pal().text_muted);
+            if kit::keyed(ui, "artists-auto-all", |ui| ui.switch(&mut all, "").aria_label("Download New Releases of All Artists Automatically").response()).changed() {
+                auto_all = Some(all);
+            }
+            check = kit::button_if(ui, "artists-check", if checking { "Checking…" } else { "Check Now" }, Some(icons::REFRESH_CW), Variant::Outline, !checking);
+        },
         |ui| {
             if count == 0 {
                 empty(ui, &mut body_acts);
@@ -23,6 +31,12 @@ pub(in crate::ui) fn page(s: &mut App, ui: &mut Ui<'_>) {
             }
         },
     );
+    if let Some(on) = auto_all {
+        s.set_auto_download_all(on);
+    }
+    if let Some((url, on)) = body_acts.auto {
+        s.set_auto_download(&url, on);
+    }
     if check {
         s.check_artists_now();
     }
@@ -48,6 +62,7 @@ struct Acts {
     intents: Vec<Intent>,
     browse: bool,
     waiting: bool,
+    auto: Option<(String, bool)>,
     open: Option<String>,
     remove: Option<(String, String)>,
 }
@@ -64,7 +79,7 @@ fn list(s: &App, ui: &mut Ui<'_>, acts: &mut Acts) {
     let p = pal();
     let waiting = s.later_waiting();
     ui.row().w_fill().min_h(theme::CONTROL).gap(8).items_center().children(|ui| {
-        ui.text("Checked every 6 hours while Flacora is open. New releases wait on the Downloads page.").text_sm().text_color(p.text_muted).w_fill();
+        ui.text("Checked every 6 hours while Flacora is open. New releases wait on the Downloads page, or download by themselves with Auto on.").text_sm().text_color(p.text_muted).w_fill();
         if waiting > 0 {
             acts.waiting = kit::button(ui, "artists-waiting", &format!("{waiting} Waiting"), Some(icons::DOWNLOAD), Variant::Outline).clicked();
         }
@@ -109,6 +124,13 @@ fn row(s: &App, ui: &mut Ui<'_>, i: usize, artist: &Artist, acts: &mut Acts) {
     let service = s.installed.iter().find(|item| item.manifest.id == artist.provider).map(|item| provider_display_name(&item.manifest.name).to_owned());
     if let Some(service) = service {
         ui.text(service).text_sm().text_color(p.text_muted);
+    }
+    let mut auto = artist.auto;
+    ui.text("Auto").text_sm().text_color(p.text_muted);
+    let switch = kit::keyed(ui, format!("artist-auto-{i}"), |ui| ui.switch(&mut auto, "").aria_label(format!("Download New Releases of {} Automatically", artist.name)).response());
+    kit::tip(ui, &switch, "Download New Releases Automatically");
+    if switch.changed() {
+        acts.auto = Some((artist.url.clone(), auto));
     }
     if kit::button(ui, &format!("artist-open-{i}"), "Open", None, Variant::Outline).clicked() {
         acts.open = Some(artist.url.clone());

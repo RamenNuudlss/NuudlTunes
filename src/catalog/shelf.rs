@@ -15,6 +15,8 @@ pub struct Saved {
     pub later: Vec<Bookmark>,
     pub collections: Vec<Bookmark>,
     pub artists: Vec<super::follow::Artist>,
+    /// Whether artists followed from now on download their new releases by themselves.
+    pub auto_download: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

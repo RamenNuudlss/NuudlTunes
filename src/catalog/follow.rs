@@ -17,6 +17,8 @@ const RETRY_SECONDS: u64 = 1800;
 const PAUSE_SECONDS: u64 = 3;
 /// Nobody releases more at once: the service lists its artists in another way now.
 pub(super) const MAX_NEW: usize = 15;
+/// More tracks than this wait for the user even with automatic downloads, such as a box set.
+const MAX_AUTO: usize = 60;
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -34,6 +36,8 @@ pub struct Artist {
     /// The newest release found since following, and when.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub latest: Option<(String, u64)>,
+    /// Download new releases without asking.
+    pub auto: bool,
 }
 
 #[derive(Default)]
@@ -90,10 +94,39 @@ impl App {
         } else {
             let provider = self.catalog.request.as_ref().map(|request| request.provider.clone()).or_else(|| self.chosen_catalog_provider().map(|p| p.manifest.id.clone()));
             let Some(provider) = provider else { return self.warn("The catalog extension is unavailable.") };
-            self.settings.saved.artists.push(Artist { name: name.into(), url: url.into(), provider, artwork, ..Artist::default() });
+            self.settings.saved.artists.push(Artist { name: name.into(), url: url.into(), provider, artwork, auto: self.settings.saved.auto_download, ..Artist::default() });
             self.success(format!("Following {name}. See the Artists page for new releases."));
         }
         self.save_settings();
+    }
+
+    /// Turns automatic downloads on or off for one artist.
+    pub fn set_auto_download(&mut self, url: &str, on: bool) {
+        if let Some(artist) = self.settings.saved.artists.iter_mut().find(|artist| artist.url == url) {
+            artist.auto = on;
+            self.save_settings();
+        }
+    }
+
+    /// Turns automatic downloads on or off for everyone, and for artists followed later.
+    pub fn set_auto_download_all(&mut self, on: bool) {
+        self.settings.saved.auto_download = on;
+        for artist in &mut self.settings.saved.artists {
+            artist.auto = on;
+        }
+        self.save_settings();
+    }
+
+    /// Queues tracks from Download Later without touching the link box. Those no extension takes
+    /// stay in the list. Returns how many were queued.
+    fn queue_later(&mut self, urls: &[String]) -> usize {
+        let before = self.jobs.len();
+        let draft = std::mem::replace(&mut self.url, crate::compat::TextEdit::new(urls.join(" ")));
+        let (destination, manual) = (self.batch_destination.take(), self.batch_manual.take());
+        self.enqueue();
+        self.url = draft;
+        (self.batch_destination, self.batch_manual) = (destination, manual);
+        self.jobs.len().saturating_sub(before)
     }
 
     /// Looks at every followed artist again, now.
@@ -166,7 +199,7 @@ impl App {
         artist.checked = now();
         // A release that could not be read stays new, for the next time.
         artist.seen.extend(if reset { watch.listed } else { watch.read });
-        let name = artist.name.clone();
+        let (name, auto) = (artist.name.clone(), artist.auto);
         if !reset && let Some(release) = gather.first_release() {
             artist.latest = Some((release, now()));
         }
@@ -179,8 +212,15 @@ impl App {
         }
         let known = self.known_tracks().into_iter().chain(self.settings.saved.later.iter().map(|item| canonical(&item.url))).collect();
         let (mut tracks, _) = gather.tracks(&known);
-        // Close matches stay: they are asked about when they start.
-        tracks.retain(|item| self.plex.find(&item.url, &item.title, &item.detail).is_none_or(|found| found.level != Level::Same));
+        // Close matches stay in the list, for the user to decide.
+        let mut sure = Vec::new();
+        tracks.retain(|item| {
+            let level = self.plex.find(&item.url, &item.title, &item.detail).map(|found| found.level);
+            if level.is_none() {
+                sure.push(item.url.clone());
+            }
+            level != Some(Level::Same)
+        });
         let count = tracks.len();
         self.settings.saved.later.extend(tracks.into_iter().map(|item| Bookmark {
             title: format!("{} · {}", item.title, item.detail),
@@ -190,7 +230,13 @@ impl App {
         }));
         self.save_settings();
         if count > 0 {
-            let message = format!("New from {name}: {count} track{} waiting on the Downloads page.", if count == 1 { "" } else { "s" });
+            let queued = if auto && !sure.is_empty() && sure.len() <= MAX_AUTO { self.queue_later(&sure).min(count) } else { 0 };
+            let tracks = |count: usize| format!("{count} track{}", if count == 1 { "" } else { "s" });
+            let message = match (queued, count - queued) {
+                (0, _) => format!("New from {name}: {} waiting on the Downloads page.", tracks(count)),
+                (_, 0) => format!("New from {name}: {} added to the queue.", tracks(queued)),
+                (_, left) => format!("New from {name}: {} added to the queue, {left} waiting on the Downloads page.", tracks(queued)),
+            };
             self.success(message.clone());
             if !crate::headless() && !cfg!(test) {
                 self.background_opt(move || {

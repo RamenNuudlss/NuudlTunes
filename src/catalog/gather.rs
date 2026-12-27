@@ -489,6 +489,28 @@ mod tests {
     }
 
     #[test]
+    fn automatic_downloads_queue_new_releases_and_leave_doubts_waiting() {
+        let (mut app, _home) = collecting(Vec::new());
+        fixtures::with_plex(&mut app);
+        // Holds the queue, so nothing really runs.
+        app.queue_paused = true;
+        app.url = crate::compat::TextEdit::new("https://tidal.com/track/1");
+        app.set_auto_download_all(true);
+        app.toggle_follow("Sample Artist", "https://open.spotify.com/artist/b", None);
+        assert!(app.settings.saved.artists[0].auto);
+        look(&mut app, &["Old"]);
+        // The second is live in Plex and the third is there already.
+        look(&mut app, &["Fresh", "Sample Track 3", "Sample Track 2", "Old"]);
+        let queued: Vec<_> = app.jobs.iter().map(|job| job.original_url.as_str()).collect();
+        assert_eq!(queued, ["https://open.spotify.com/track/t-Fresh"]);
+        assert_eq!(waiting(&app), ["t-Sample Track 3"]);
+        assert_eq!(app.url.text, "https://tidal.com/track/1", "what the user was typing stays");
+        app.set_auto_download("https://open.spotify.com/artist/b", false);
+        look(&mut app, &["Newer", "Fresh", "Sample Track 3", "Sample Track 2", "Old"]);
+        assert_eq!((app.jobs.len(), waiting(&app).len()), (1, 2));
+    }
+
+    #[test]
     fn new_releases_in_plex_and_sudden_floods_are_left_out() {
         let (mut app, _home) = collecting(Vec::new());
         fixtures::with_plex(&mut app);

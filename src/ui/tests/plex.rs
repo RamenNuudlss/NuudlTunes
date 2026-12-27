@@ -122,6 +122,10 @@ fn artists_are_followed_from_their_menu_and_listed_on_their_page() {
     click_key(&mut harness, "nav-artists");
     assert_eq!(harness.app.page, crate::app::Page::Artists);
     assert!(shows(&harness, "KPop Demon Hunters Cast"));
+    click_key(&mut harness, "artist-auto-0");
+    assert!(harness.app.settings.saved.artists[0].auto);
+    click_key(&mut harness, "artists-auto-all");
+    assert!(!harness.app.settings.saved.artists[0].auto);
     click_key(&mut harness, "artist-remove-0");
     assert!(harness.app.settings.saved.artists.is_empty());
     click_key(&mut harness, "artists-browse");
