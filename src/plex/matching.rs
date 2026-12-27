@@ -217,7 +217,9 @@ impl Index {
                 .filter(|text| !text.is_empty())
                 .collect();
             let same_album = albums.iter().any(|text| key(text) == key(&track.album));
-            let same_kind = same_album || albums.iter().flat_map(|text| versions(text)).collect::<BTreeSet<_>>() == versions(&track.album);
+            // Titles that both say "live" need no album to tell.
+            let told = !versions(&version).is_empty() && split_title(&track.title).1 == version;
+            let same_kind = same_album || told || albums.iter().flat_map(|text| versions(text)).collect::<BTreeSet<_>>() == versions(&track.album);
             let same_length = duration_ms == 0 || track.duration_ms == 0 || duration_ms.abs_diff(track.duration_ms) <= DURATION_SLACK_MS;
             let same = credit == Level::Same
                 && split_title(&track.title).1 == version

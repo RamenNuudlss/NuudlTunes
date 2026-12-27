@@ -68,7 +68,7 @@ impl Watch {
 
 /// Whether a link leads to an artist's page.
 pub fn is_artist_url(url: &str) -> bool {
-    super::valid_url(url).is_some_and(|url| url.path_segments().into_iter().flatten().any(|part| matches!(part, "artist" | "artists" | "interpreter")))
+    super::valid_url(url).is_some_and(|url| url.path_segments().into_iter().flatten().any(|part| matches!(part, "artist" | "artists" | "interpreter" | "channel")))
 }
 
 impl App {
@@ -109,7 +109,10 @@ impl App {
 
     /// Makes way for what the user asks for; the artist's turn comes again.
     pub(super) fn stop_watching(&mut self) {
-        if self.watching().is_some() {
+        let Some(gather) = &self.catalog.gather else { return };
+        if gather.counting().is_some() {
+            self.catalog.gather = None;
+        } else if gather.watch.is_some() {
             self.catalog.gather = None;
             self.catalog.follows.pause = now() + 60;
         }

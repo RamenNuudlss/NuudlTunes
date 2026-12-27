@@ -40,6 +40,10 @@ pub struct Gather {
     id: u64,
     /// Set while looking for a followed artist's new releases instead of collecting for Downloads.
     pub(super) watch: Option<Watch>,
+    /// Set while only reading an album's track list, to its link.
+    count: Option<String>,
+    /// Track lists read on the way.
+    lists: Vec<(String, Vec<Item>)>,
     provider: String,
     title: String,
     waiting: VecDeque<Source>,
@@ -57,6 +61,8 @@ impl Gather {
         Self {
             id: 0,
             watch: None,
+            count: None,
+            lists: Vec::new(),
             provider: "deezer-web".into(),
             title: "Sample Artist".into(),
             waiting: (0..9).map(|_| Source { item: item.clone(), artist: String::new() }).collect(),
@@ -70,6 +76,16 @@ impl Gather {
 
     pub fn title(&self) -> &str {
         &self.title
+    }
+
+    /// The album whose track list alone is being read, which happens unseen.
+    pub(super) fn counting(&self) -> Option<&str> {
+        self.count.as_deref()
+    }
+
+    /// Whether the user asked for this, so its progress shows.
+    pub fn asked_for(&self) -> bool {
+        self.watch.is_none() && self.count.is_none()
     }
 
     pub fn provider(&self) -> &str {
@@ -99,6 +115,9 @@ impl Gather {
         if source.item.kind != Kind::Artist {
             if let Some(watch) = &mut self.watch {
                 watch.read.insert(canonical(&source.item.url));
+            }
+            if source.item.kind == Kind::Album {
+                self.lists.push((source.item.url.clone(), tracks.clone()));
             }
             self.add(if source.item.kind == Kind::Album { source.item.title } else { String::new() }, tracks);
             return;
@@ -167,7 +186,10 @@ fn guests(page: &ResultPage) -> BTreeSet<String> {
 impl App {
     /// Moves the catalog items `picked` to Downloads. Albums, playlists and artists are opened
     /// first to find their tracks.
-    pub fn move_to_downloads(&mut self, picked: Vec<Item>) {
+    pub fn move_to_downloads(&mut self, mut picked: Vec<Item>) {
+        for item in &mut picked {
+            item.detail = self.catalog.credit(item);
+        }
         if picked.is_empty() {
             return;
         }
@@ -197,6 +219,8 @@ impl App {
         let mut gather = Gather {
             id: self.catalog.serial,
             watch,
+            count: None,
+            lists: Vec::new(),
             provider,
             title,
             waiting: VecDeque::new(),
@@ -215,6 +239,15 @@ impl App {
         }
         self.catalog.gather = Some(gather);
         self.gather_next();
+    }
+
+    /// Reads the track list of one album, for [`App::album_coverage`].
+    pub(super) fn start_count(&mut self, provider: String, item: Item) {
+        let url = item.url.clone();
+        self.start_gather(provider, item.title.clone(), vec![item], None);
+        if let Some(gather) = &mut self.catalog.gather {
+            gather.count = Some(url);
+        }
     }
 
     pub fn cancel_gather(&mut self) {
@@ -279,6 +312,9 @@ impl App {
         }
         gather.done += 1;
         gather.take(open);
+        for (url, tracks) in std::mem::take(&mut gather.lists) {
+            self.count_read(&url, &tracks);
+        }
         self.gather_next();
     }
 
@@ -289,6 +325,12 @@ impl App {
 
     fn finish_gather(&mut self) {
         let Some(mut gather) = self.catalog.gather.take() else { return };
+        if let Some(url) = gather.counting() {
+            if !gather.failed.is_empty() {
+                self.count_failed(url);
+            }
+            return;
+        }
         if let Some(watch) = gather.watch.take() {
             return self.finish_watch(&gather, watch);
         }
@@ -472,6 +514,61 @@ mod tests {
         app.cancel_gather();
         look(&mut app, &["Fresh", "Old"]);
         assert_eq!(waiting(&app), ["t-Fresh"]);
+    }
+
+    /// The app on an artist's page that names its albums only "Album", as Spotify's does.
+    fn on_artist_page() -> (App, tempfile::TempDir) {
+        let (mut app, home) = collecting(Vec::new());
+        fixtures::with_plex(&mut app);
+        app.catalog.fixture_collection("https://open.spotify.com/artist/b");
+        app.catalog.result = Some(serde_json::from_value(json!({ "title": "Sample Artist", "next": null, "items": [
+            json_item("album", "Sample Album", "a"), { "kind": "album", "title": "New Album", "detail": "Album", "url": "https://open.spotify.com/album/n" }] })).unwrap());
+        app.catalog.note_artist();
+        (app, home)
+    }
+
+    #[test]
+    fn albums_on_an_artist_page_say_how_much_of_them_is_in_plex() {
+        let (mut app, _home) = on_artist_page();
+        let albums = app.catalog.result.as_ref().unwrap().items.clone();
+        for album in &albums {
+            assert_eq!(app.catalog.credit(album), "Sample Artist");
+            app.want_count(album.clone());
+            app.want_count(album.clone());
+        }
+        app.poll_counts();
+        assert_eq!(opened(&app), Some("Sample Album"));
+        assert!(!app.catalog.gather.as_ref().unwrap().asked_for(), "it is not shown as something the user started");
+        answer(&mut app, json!({ "title": "Sample Album", "items": [json_item("track", "Sample Track 2", "2"), json_item("track", "Sample Track 5", "5")], "next": null }));
+        app.poll_counts();
+        answer(&mut app, json!({ "title": "New Album", "items": [json_item("track", "Sample Track 2", "2"), json_item("track", "Sample Track 3", "3"), json_item("track", "New", "n")], "next": null }));
+        let of = |album: &Item| app.album_coverage(album).map(|found| (found.same, found.close, found.total));
+        assert_eq!((of(&albums[0]), of(&albums[1])), (Some((2, 0, 2)), Some((1, 1, 3))));
+        assert!(app.url.text.is_empty() && app.catalog.gather.is_none());
+        app.want_count(albums[0].clone());
+        app.poll_counts();
+        assert!(app.catalog.gather.is_none(), "a list is read once");
+    }
+
+    #[test]
+    fn counting_gives_way_and_does_not_repeat_failures() {
+        let (mut app, _home) = on_artist_page();
+        let album = app.catalog.result.as_ref().unwrap().items[0].clone();
+        app.want_count(album.clone());
+        app.poll_counts();
+        app.move_to_downloads(vec![album.clone()]);
+        assert!(app.catalog.gather.as_ref().unwrap().asked_for());
+        // The tracks name no artist; the page does.
+        answer(&mut app, json!({ "title": "Sample Album", "items": [json_item("track", "Sample Track 2", "2")], "next": null }));
+        assert!(app.plex.review.is_some());
+        let other = app.catalog.result.as_ref().unwrap().items[1].clone();
+        app.want_count(other.clone());
+        app.poll_counts();
+        let id = app.catalog.gather.as_ref().unwrap().id;
+        app.gather_event(id, JobEvent::Exit(Ok(1)));
+        app.want_count(other);
+        app.poll_counts();
+        assert!(app.catalog.gather.is_none());
     }
 
     #[test]

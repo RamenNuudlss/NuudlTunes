@@ -208,9 +208,14 @@ pub(super) fn collection(s: &mut App, ui: &mut Ui<'_>, tx: &mut Tx, result: &Res
     let count = result
         .items
         .iter()
-        .filter(|i| i.kind == Kind::Track && library.contains(&crate::destination::canonical(&i.url)))
+        .filter(|i| {
+            i.kind == Kind::Track
+                && (library.contains(&crate::destination::canonical(&i.url))
+                    || s.plex.find(&i.url, &i.title, &s.catalog.credit(i)).is_some_and(|found| found.level == crate::plex::Level::Same))
+        })
         .count();
-    let label = if result.next.is_some() { format!("{count}/{total} Loaded in Library") } else { format!("{count}/{total} in Library") };
+    let place = if s.plex.connected() { "Library or Plex" } else { "Library" };
+    let label = if result.next.is_some() { format!("{count}/{total} Loaded in {place}") } else { format!("{count}/{total} in {place}") };
     let busy = s.catalog.busy();
     let updates = s.catalog.shelf.updates.clone();
     let (mut missing, mut save, mut export) = (false, false, false);

@@ -1406,3 +1406,19 @@ pub fn catalog_artists(s: &mut App) {
     s.catalog.shelf.open = true;
     s.catalog.shelf.tab = 3;
 }
+
+/// An artist's page with albums that are all, partly and not in Plex, and one still to check.
+pub fn catalog_artist_page(s: &mut App) {
+    catalog_results(s);
+    with_plex(s);
+    let titles = ["Sample Album", "Sample Album (Anniversary Edition)", "Another Album", "Latest Album"];
+    let url = |i: usize| format!("https://www.deezer.com/album/{i}");
+    for (i, tracks) in [vec![2, 5], vec![2, 5, 8, 9], vec![10, 11]].into_iter().enumerate() {
+        let tracks = tracks.into_iter().map(|n| (format!("Sample Track {n}"), "Sample Artist".to_owned())).collect();
+        s.catalog.counts.albums.insert(crate::destination::canonical(&url(i)), crate::catalog::counts::Album { read: 1, tracks });
+    }
+    s.catalog.input = TextEdit::new("sample artist");
+    s.catalog.fixture_collection("https://www.deezer.com/artist/1");
+    let items = titles.iter().enumerate().map(|(i, title)| crate::catalog::Item { kind: crate::catalog::Kind::Album, title: (*title).into(), detail: "Album".into(), url: url(i), artwork: None }).collect();
+    s.catalog.result = Some(crate::catalog::ResultPage { title: "Sample Artist".into(), note: String::new(), next: None, artwork: None, sections: Vec::new(), items });
+}

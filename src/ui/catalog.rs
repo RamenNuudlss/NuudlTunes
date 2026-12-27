@@ -30,6 +30,8 @@ enum Intent {
     Move(usize),
     MoveSelected,
     Follow(usize),
+    /// Read an album's track list to see how much of it Plex has.
+    Count(usize),
     Artwork(String),
 }
 
@@ -195,7 +197,7 @@ fn status(s: &mut App, ui: &mut Ui<'_>) {
 
 /// How far collecting the tracks of albums and artists has come.
 fn gathering(s: &mut App, ui: &mut Ui<'_>) {
-    let Some(gather) = s.catalog.gather.as_ref().filter(|_| s.watching().is_none()) else { return };
+    let Some(gather) = s.catalog.gather.as_ref().filter(|gather| gather.asked_for()) else { return };
     let (title, detail) = (format!("Collecting Tracks: {}", gather.title()), gather.progress());
     let mut cancel = false;
     ui.key("catalog-gather", |ui| {
@@ -504,6 +506,11 @@ fn apply(s: &mut App, intents: Vec<Intent>) {
                 s.move_to_downloads(item.into_iter().collect());
             }
             Intent::MoveSelected => s.prepare_catalog_tracks(),
+            Intent::Count(index) => {
+                if let Some(item) = s.catalog.result.as_ref().and_then(|page| page.items.get(index)).cloned() {
+                    s.want_count(item);
+                }
+            }
             Intent::Follow(index) => {
                 if let Some(item) = s.catalog.result.as_ref().and_then(|page| page.items.get(index)).cloned() {
                     s.toggle_follow(&item.title, &item.url, item.artwork);
@@ -671,7 +678,7 @@ fn track_row(s: &App, ui: &mut Ui<'_>, index: usize, item: &Item, in_library: bo
             });
             if in_library {
                 ui.key(format!("catalog-in-library-{index}"), |ui| kit::pill_icon(ui, icons::CIRCLE_CHECK, "In Library", Tone::Success));
-            } else if let Some(found) = s.plex.find(&item.url, &item.title, &item.detail) {
+            } else if let Some(found) = s.plex.find(&item.url, &item.title, &s.catalog.credit(item)) {
                 let badge = ui.key(format!("catalog-in-plex-{index}"), |ui| ui.row().children_with_response(|ui| super::plex::badge(ui, found.level))).1;
                 kit::tip(ui, &badge, format!("You have {}", found.track.describe()));
             }
@@ -686,6 +693,35 @@ fn track_row(s: &App, ui: &mut Ui<'_>, index: usize, item: &Item, in_library: bo
             names
         });
     item_menu(s, ui, &names, index, item, intents);
+}
+
+/// Whether a widget was in the window last frame.
+fn is_shown(ui: &Ui<'_>, response: &Response) -> bool {
+    let rect = response.rect();
+    let (w, h) = ui.window_size();
+    rect.w > 0.0 && rect.x < w && rect.right() > 0.0 && rect.y < h && rect.bottom() > 0.0
+}
+
+/// How much of an album is in Plex, in a line that keeps its height so cards do not jump.
+fn in_plex(s: &App, ui: &mut Ui<'_>, item: &Item) {
+    ui.row().h(20).items_center().children(|ui| match s.album_coverage(item) {
+        Some(found) if found.same == found.total => kit::pill_icon(ui, icons::CIRCLE_CHECK, "In Plex", Tone::Success),
+        Some(found) if found.same > 0 => kit::pill(ui, &format!("{} of {} in Plex", found.same, found.total), Tone::Warning),
+        Some(found) if found.close > 0 => kit::pill(ui, &format!("{} Other Version{}", found.close, if found.close == 1 { "" } else { "s" }), Tone::Neutral),
+        Some(_) => {
+            ui.text("Not in Plex").text_size(11).text_color(pal().text_dim);
+        }
+        None if s.catalog.on_artist_page() && s.catalog.count_pending(&item.url) => {
+            ui.text("Checking Plex…").text_size(11).text_color(pal().text_dim);
+        }
+        // Without its track list, only the album's name can be looked up.
+        None => {
+            let owned = s.plex.album_tracks(&item.title, &s.catalog.credit(item));
+            if owned > 0 {
+                kit::pill(ui, &format!("{owned} in Plex"), Tone::Neutral);
+            }
+        }
+    });
 }
 
 /// A cover card. Tracks toggle their selection; other kinds open. `width` fixes the card's
@@ -735,14 +771,20 @@ fn card(s: &App, ui: &mut Ui<'_>, key: &str, index: usize, item: &Item, width: O
                 }
             });
             ui.text(detail).text_sm().text_color(p.text_muted).truncate();
-            let owned = if item.kind == Kind::Album { s.plex.album_tracks(&item.title, &item.detail) } else { 0 };
-            if owned > 0 {
-                ui.row().children(|ui| kit::pill_icon(ui, icons::CIRCLE_CHECK, &format!("{owned} in Plex"), Tone::Success));
+            if item.kind == Kind::Album && s.plex.connected() {
+                in_plex(s, ui, item);
             }
         })
     });
     if response.clicked() {
         intents.push(if item.kind == Kind::Track { Intent::Toggle(item.url.clone()) } else { Intent::Open(item.url.clone()) });
+    }
+    if item.kind == Kind::Album && s.plex.connected() && s.catalog.on_artist_page() && s.catalog.count_pending(&item.url) && is_shown(ui, &response) {
+        intents.push(Intent::Count(index));
+    }
+    if let Some(found) = (item.kind == Kind::Album).then(|| s.album_coverage(item)).flatten() {
+        let close = if found.close > 0 { format!(", and {} more as another version", found.close) } else { String::new() };
+        kit::tip(ui, &response, format!("{} of {} tracks in Plex{close}", found.same, found.total));
     }
     item_menu(s, ui, response.pointer(), index, item, intents);
     if image.is_none()

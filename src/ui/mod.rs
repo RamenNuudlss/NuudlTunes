@@ -196,6 +196,7 @@ fn frame(s: &mut App, ui: &mut Ui<'_>) {
         s.save_settings();
     }
     s.poll_automation(now, &mut tx);
+    s.poll_counts();
     s.poll_artists(now, &mut tx);
     s.tick_notifications(now, &mut tx);
 

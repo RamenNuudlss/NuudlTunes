@@ -478,7 +478,7 @@ impl App {
             self.warn(format!("No installed extension handles {host}."));
             return;
         };
-        let item = self.catalog.result.as_ref().and_then(|page| page.items.iter().find(|item| item.url == url)).cloned();
+        let item = self.catalog.result.as_ref().and_then(|page| page.items.iter().find(|item| item.url == url)).map(|item| crate::catalog::Item { detail: self.catalog.credit(item), ..item.clone() });
         if item.is_some_and(|item| self.ask_about_plex(std::slice::from_ref(&item), true)) {
             return;
         }

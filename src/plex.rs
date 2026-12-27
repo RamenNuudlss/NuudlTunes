@@ -27,7 +27,7 @@ pub struct Cache {
 }
 
 pub enum Event {
-    Loaded(Option<(Config, Cache)>),
+    Loaded(Option<(Config, Cache)>, std::collections::BTreeMap<String, crate::catalog::counts::Album>),
     Libraries(u64, Config, Result<Vec<Library>, String>),
     Progress(u64, usize, usize),
     Synced(u64, Config, Result<Cache, String>),
@@ -72,6 +72,15 @@ pub struct Plex {
     allowed: BTreeSet<String>,
     serial: u64,
     seen: RefCell<HashMap<String, Option<Match>>>,
+    covered: RefCell<HashMap<String, Option<Coverage>>>,
+}
+
+/// How many tracks of an album Plex has, and how many perhaps in another version.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Coverage {
+    pub same: usize,
+    pub close: usize,
+    pub total: usize,
 }
 
 fn config_path(paths: &Paths) -> PathBuf {
@@ -109,7 +118,7 @@ impl Plex {
         for track in recent {
             self.index.add(track);
         }
-        self.seen.borrow_mut().clear();
+        self.forget_matches();
     }
 
     /// Whether Plex has a catalog track. `detail` is the line under its title: the artist, and
@@ -123,6 +132,32 @@ impl Plex {
         }
         let found = self.index.find(title, detail, "", 0);
         self.seen.borrow_mut().insert(url.to_owned(), found.clone());
+        found
+    }
+
+    fn forget_matches(&self) {
+        self.seen.borrow_mut().clear();
+        self.covered.borrow_mut().clear();
+    }
+
+    pub(crate) fn forget_album(&self, key: &str) {
+        self.covered.borrow_mut().remove(key);
+    }
+
+    /// How much of the album kept as `key` Plex has. None when no track says who it is by.
+    pub fn coverage(&self, key: &str, album: &str, tracks: &[(String, String)]) -> Option<Coverage> {
+        if !self.connected() {
+            return None;
+        }
+        if let Some(known) = self.covered.borrow().get(key) {
+            return *known;
+        }
+        let found = tracks.iter().any(|(_, artist)| !artist.trim().is_empty()).then(|| {
+            let levels: Vec<_> = tracks.iter().filter_map(|(title, artist)| self.index.find(title, artist, album, 0)).map(|found| found.level).collect();
+            let same = levels.iter().filter(|level| **level == Level::Same).count();
+            Coverage { same, close: levels.len() - same, total: tracks.len() }
+        });
+        self.covered.borrow_mut().insert(key.to_owned(), found);
         found
     }
 
@@ -154,7 +189,7 @@ impl Plex {
                 local: true,
                 ..Track::default()
             });
-            self.seen.borrow_mut().clear();
+            self.forget_matches();
         }
     }
 }
@@ -162,7 +197,7 @@ impl Plex {
 impl App {
     pub(crate) fn load_plex(&self) {
         let paths = self.paths.clone();
-        self.background(move || Msg::Plex(Box::new(Event::Loaded(load(&paths)))));
+        self.background(move || Msg::Plex(Box::new(Event::Loaded(load(&paths), crate::catalog::counts::load(&paths)))));
     }
 
     pub fn open_plex(&mut self) {
@@ -259,8 +294,12 @@ impl App {
 
     pub(crate) fn plex_event(&mut self, event: Event) {
         match event {
-            Event::Loaded(None) => {}
-            Event::Loaded(Some((config, cache))) => {
+            Event::Loaded(saved, albums) => {
+                // Lists read since the start are newer.
+                for (key, album) in albums {
+                    self.catalog.counts.albums.entry(key).or_insert(album);
+                }
+                let Some((config, cache)) = saved else { return };
                 if self.plex.connected() || self.plex.busy {
                     return;
                 }

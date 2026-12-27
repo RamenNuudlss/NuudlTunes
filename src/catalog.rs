@@ -23,6 +23,7 @@ static ARTWORK_CLIENT: LazyLock<Option<Client>> = LazyLock::new(|| {
 });
 
 use crate::track_links;
+pub mod counts;
 pub mod follow;
 pub mod gather;
 pub mod shelf;
@@ -237,6 +238,7 @@ pub struct Catalog {
     /// Tracks of albums and artists being collected for Downloads.
     pub gather: Option<gather::Gather>,
     pub follows: follow::Follows,
+    pub counts: counts::Counts,
     pub input: TextEdit,
     pub provider: Option<String>,
     pub result: Option<ResultPage>,
@@ -447,6 +449,7 @@ impl Catalog {
 
     /// Puts the results on screen away with their view, leaving none showing.
     fn leave_view(&mut self) {
+        self.counts.forget_waiting();
         let id = std::mem::take(&mut self.view);
         let Some(view) = self.views.get_mut(&id) else { return };
         view.result = self.result.take();
@@ -531,6 +534,7 @@ impl Catalog {
                     }
                     self.request = Some(pending.request);
                     self.last_failed = None;
+                    self.note_artist();
                 } else {
                     self.last_failed = Some((pending.request, pending.cursor));
                     self.error = Some(pending.error.or_else(|| exit.err()).unwrap_or_else(|| "The extension returned no catalog results.".into()));
