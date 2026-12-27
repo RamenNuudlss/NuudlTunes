@@ -883,7 +883,7 @@ impl App {
         {
             self.catalog.artwork.remove(&url);
         }
-        if self.page == Page::Catalog {
+        if matches!(self.page, Page::Catalog | Page::Artists) {
             self.pump_catalog_artwork();
         } else {
             self.catalog.clear_artwork_queue();

@@ -675,6 +675,7 @@ fn every_page_has_a_shortcut() {
         ('4', Page::Extensions),
         ('5', Page::Settings),
         ('6', Page::FlacChecker),
+        ('7', Page::Artists),
         ('1', Page::Downloads),
         ('5', Page::Settings),
     ] {

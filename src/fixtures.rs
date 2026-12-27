@@ -1403,8 +1403,8 @@ pub fn catalog_artists(s: &mut App) {
     };
     s.settings.saved.artists = vec![artist("Sample Artist", crate::jobs::now()), artist("New Artist", 0), artist("Another Artist", 1)];
     s.catalog.follows.errors.insert(s.settings.saved.artists[2].url.clone(), "The catalog request timed out.".into());
-    s.catalog.shelf.open = true;
-    s.catalog.shelf.tab = 3;
+    s.settings.saved.artists[0].latest = Some(("Brand New Single".into(), crate::jobs::now()));
+    s.page = Page::Artists;
 }
 
 /// An artist's page with albums that are all, partly and not in Plex, and one still to check.

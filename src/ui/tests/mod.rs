@@ -35,6 +35,7 @@ fn sidebar_links_switch_pages() {
         ("Library", Page::Library),
         ("Extensions", Page::Extensions),
         ("Verifier", Page::FlacChecker),
+        ("Artists", Page::Artists),
         ("Settings", Page::Settings),
         ("Catalog", Page::Catalog),
         ("Downloads", Page::Downloads),

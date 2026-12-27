@@ -35,6 +35,7 @@ cpui::actions! {
         Extensions = "extensions",
         Settings = "settings",
         Verifier = "verifier",
+        Artists = "artists",
         PasteLink = "paste-link",
         Search = "search",
         Undo = "undo",
@@ -52,6 +53,7 @@ pub fn keymap() -> Keymap {
         .bind("mod-4", Command::Extensions)
         .bind("mod-5", Command::Settings)
         .bind("mod-6", Command::Verifier)
+        .bind("mod-7", Command::Artists)
         .bind("mod-l", Command::PasteLink)
         .bind("mod-f", Command::Search)
         .bind("mod-z", Command::Undo)
@@ -395,6 +397,7 @@ fn commands(s: &mut App, ui: &mut Ui<'_>, tx: &mut Tx) {
         (Command::Extensions, Page::Extensions),
         (Command::Settings, Page::Settings),
         (Command::Verifier, Page::FlacChecker),
+        (Command::Artists, Page::Artists),
     ] {
         if ui.action(command) {
             go(s, page);
@@ -559,6 +562,7 @@ fn page_name(page: Page) -> &'static str {
         Page::Library => "Library",
         Page::Extensions => "Extensions",
         Page::Settings => "Settings",
+        Page::Artists => "Artists",
         Page::FlacChecker => "Verifier",
     }
 }
@@ -566,10 +570,11 @@ fn page_name(page: Page) -> &'static str {
 fn sidebar(s: &mut App, ui: &mut Ui<'_>, tx: &mut Tx) {
     let p = pal();
     let active = s.downloads().filter(|j| !j.is_finished()).count();
-    let items: [(Page, Lucide, &str, &str, Option<String>); 6] = [
+    let items: [(Page, Lucide, &str, &str, Option<String>); 7] = [
         (Page::Downloads, icons::DOWNLOAD, "Downloads", "1", (active > 0).then(|| active.to_string())),
         (Page::Catalog, icons::SEARCH, "Catalog", "2", None),
         (Page::Library, icons::LIBRARY, "Library", "3", (!s.history.is_empty()).then(|| s.history.len().to_string())),
+        (Page::Artists, icons::USER_ROUND, "Artists", "7", (!s.settings.saved.artists.is_empty()).then(|| s.settings.saved.artists.len().to_string())),
         (Page::Extensions, icons::PUZZLE, "Extensions", "4", s.loaded.then(|| s.installed.len().to_string())),
         (Page::FlacChecker, icons::ACTIVITY, "Verifier", "6", None),
         (Page::Settings, icons::SETTINGS, "Settings", "5", None),
@@ -662,6 +667,7 @@ fn main_island(s: &mut App, ui: &mut Ui<'_>, tx: &mut Tx) {
                     Page::Library => library::page(s, ui, tx),
                     Page::Extensions => extensions::page(s, ui, tx),
                     Page::Settings => settings::page(s, ui, tx),
+                    Page::Artists => catalog::artists::page(s, ui),
                     Page::FlacChecker => checker::page(s, ui, tx),
                 });
                 if s.player.is_some() && s.player_queue {

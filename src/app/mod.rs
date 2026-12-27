@@ -40,6 +40,8 @@ pub enum Page {
     Downloads,
     Catalog,
     Library,
+    /// The artists followed for new releases.
+    Artists,
     Extensions,
     Settings,
     FlacChecker,

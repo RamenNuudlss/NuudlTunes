@@ -1,6 +1,7 @@
 //! The catalog browser: provider picker, search or link field, home feed, results by kind,
 //! collections with back navigation, track selection and the saved shelf.
 
+pub(super) mod artists;
 mod shelf;
 
 use super::icons::{self, Lucide};

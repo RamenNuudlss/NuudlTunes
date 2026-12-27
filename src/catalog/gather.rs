@@ -78,6 +78,12 @@ impl Gather {
         &self.title
     }
 
+    /// The name of the first release that had tracks.
+    pub(super) fn first_release(&self) -> Option<String> {
+        let group = self.groups.first()?;
+        if group.album.is_empty() { group.tracks.first().map(|item| item.title.clone()) } else { Some(group.album.clone()) }
+    }
+
     /// The album whose track list alone is being read, which happens unseen.
     pub(super) fn counting(&self) -> Option<&str> {
         self.count.as_deref()
@@ -472,6 +478,7 @@ mod tests {
         assert!(waiting(&app).is_empty());
         look(&mut app, &["Fresh", "Old", "Older"]);
         assert_eq!(waiting(&app), ["t-Fresh"]);
+        assert_eq!(app.settings.saved.artists[0].latest.as_ref().unwrap().0, "Fresh");
         assert!(app.url.text.is_empty() && app.jobs.is_empty(), "it waits for the user");
         look(&mut app, &["Fresh", "Old", "Older"]);
         assert_eq!(waiting(&app).len(), 1, "a release comes once");

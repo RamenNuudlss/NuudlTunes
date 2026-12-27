@@ -31,6 +31,9 @@ pub struct Artist {
     pub seen: BTreeSet<String>,
     /// When the artist was last looked at; 0 before the first time, which only notes what there is.
     pub checked: u64,
+    /// The newest release found since following, and when.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub latest: Option<(String, u64)>,
 }
 
 #[derive(Default)]
@@ -88,7 +91,7 @@ impl App {
             let provider = self.catalog.request.as_ref().map(|request| request.provider.clone()).or_else(|| self.chosen_catalog_provider().map(|p| p.manifest.id.clone()));
             let Some(provider) = provider else { return self.warn("The catalog extension is unavailable.") };
             self.settings.saved.artists.push(Artist { name: name.into(), url: url.into(), provider, artwork, ..Artist::default() });
-            self.success(format!("Following {name}. New releases will wait on the Downloads page."));
+            self.success(format!("Following {name}. See the Artists page for new releases."));
         }
         self.save_settings();
     }
@@ -164,6 +167,9 @@ impl App {
         // A release that could not be read stays new, for the next time.
         artist.seen.extend(if reset { watch.listed } else { watch.read });
         let name = artist.name.clone();
+        if !reset && let Some(release) = gather.first_release() {
+            artist.latest = Some((release, now()));
+        }
         if reset {
             if !watch.first {
                 self.warn(format!("{name}'s page looks different now, so nothing was added. Later releases will be."));
