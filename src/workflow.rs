@@ -39,6 +39,10 @@ pub struct Control {
     pub failure: Option<Failure>,
     pub retry_at: Option<u64>,
     pub timed_out: bool,
+    /// Why the download stopped: Plex has the song.
+    pub plex_skip: Option<String>,
+    /// The user wants the track although Plex has it.
+    pub plex_allowed: bool,
 }
 
 pub fn begin_attempt(job: &mut Job) {

@@ -1,0 +1,51 @@
+//! The Plex dialogs, by clicking through them.
+
+use super::support::*;
+use crate::fixtures;
+
+#[test]
+fn ticking_a_track_downloads_it_anyway() {
+    let mut harness = harness(fixtures::plex_review);
+    harness.advance(std::time::Duration::from_millis(500));
+    click_key(&mut harness, "plex-include-0");
+    assert!(harness.app.plex.review.as_ref().unwrap().items[0].include);
+    assert!(harness.all(cpui_test::Role::Button).iter().any(|button| button.name().is_some_and(|name| name.contains("Continue with 4"))));
+    click_key(&mut harness, "plex-review-go");
+    assert!(harness.app.plex.review.is_none());
+    assert_eq!(harness.app.url.text.split(' ').count(), 4);
+}
+
+#[test]
+fn cancelling_the_question_keeps_the_selection() {
+    let mut harness = harness(fixtures::plex_review);
+    harness.advance(std::time::Duration::from_millis(500));
+    click_key(&mut harness, "plex-review-cancel");
+    assert!(harness.app.plex.review.is_none() && harness.app.url.text.is_empty());
+    assert_eq!(harness.app.catalog.selected.len(), 6);
+}
+
+#[test]
+fn the_library_opens_the_connection_and_checks_the_address() {
+    let mut harness = harness(fixtures::library);
+    click_key(&mut harness, "plex-connect-open");
+    assert!(harness.app.plex.open);
+    click_key(&mut harness, "plex-server");
+    harness.type_text("http://plex.example.com");
+    click_key(&mut harness, "plex-token");
+    harness.type_text("secret-token");
+    harness.frame();
+    assert!(!shows(&harness, "secret-token"));
+    click_key(&mut harness, "plex-go");
+    assert!(harness.app.plex.error.as_deref().unwrap().contains("https://"));
+    click_key(&mut harness, "plex-close");
+    assert!(!harness.app.plex.open && harness.app.plex.token.text.is_empty());
+}
+
+#[test]
+fn a_skipped_download_can_go_on() {
+    let mut harness = harness(fixtures::plex_skipped);
+    let id = harness.app.jobs[0].id;
+    click_key(&mut harness, &format!("despite-plex-{id}"));
+    assert!(harness.app.jobs[0].control.plex_allowed);
+    assert_eq!(harness.app.jobs[0].status, crate::jobs::Status::Queued);
+}

@@ -25,6 +25,10 @@ impl App {
         self.library_menu = None;
         self.settings_picker_open = None;
         self.confirm_action = None;
+        self.plex.review = None;
+        if self.plex.open {
+            self.close_plex();
+        }
         self.browse.upgrade = None;
         self.restore_extensions = None;
         self.flac_checker.detail = None;
@@ -867,6 +871,8 @@ impl App {
         let Some(url) = self.history.get(index).map(|e| e.url.clone()).filter(|u| !u.trim().is_empty()) else {
             return;
         };
+        // Asking for the same track again is a clear answer.
+        self.plex.allow(&url);
         self.url = crate::compat::TextEdit::new(&url);
         self.batch_destination = None;
         self.page = super::Page::Downloads;

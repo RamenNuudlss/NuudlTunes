@@ -12,6 +12,7 @@ mod library;
 mod settings;
 pub mod theme;
 mod now_playing;
+mod plex;
 mod traffic_lights;
 
 use crate::app::{App, ConfirmAction, NotificationKind, Page, Step};
@@ -230,6 +231,7 @@ fn frame(s: &mut App, ui: &mut Ui<'_>) {
     } else if s.drop_over && !(s.loaded && s.installed.is_empty()) {
         drop_overlay(ui, icons::PACKAGE_PLUS, "Drop to Install", &format!("Flacora Extension Packages (.{})", store::PACKAGE));
     }
+    plex::dialogs(s, ui);
     exit_dialog(s, ui, &mut tx);
 
     apply(s, ui, tx, now);

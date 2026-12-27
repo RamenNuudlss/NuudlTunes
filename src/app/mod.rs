@@ -170,6 +170,7 @@ pub enum Msg {
     AudioIndexed(Vec<(String, library::collection::Audio)>),
     TrackSpecs(String, Option<library::TrackSpecs>),
     LibraryExported(Result<(PathBuf, usize), String>),
+    Plex(Box<crate::plex::Event>),
     Error(String),
 }
 
@@ -259,6 +260,7 @@ pub struct App {
     pub(crate) library_revision: u64,
     pub library_sort: LibrarySort,
     pub scanning: bool,
+    pub plex: crate::plex::Plex,
     pub browse: library::browse::Browse,
     pub editor: library::editor::Editor,
     pub(crate) indexing: BTreeSet<String>,
@@ -379,6 +381,7 @@ impl Default for App {
             library_revision: 0,
             library_sort: LibrarySort::Newest,
             scanning: false,
+            plex: Default::default(),
             browse: Default::default(),
             editor: Default::default(),
             indexing: BTreeSet::new(),
@@ -579,6 +582,7 @@ impl App {
                     Err(error) => self.error(format!("Library unavailable. Changes cannot be saved: {error}")),
                 }
                 self.loaded = true;
+                self.load_plex();
                 match queue {
                     Ok(queue) => self.restore_queue(queue),
                     Err(error) => self.queue_error = Some(error),
@@ -782,6 +786,7 @@ impl App {
                     Err(error) => self.queue_error = Some(error),
                 }
             }
+            Msg::Plex(event) => self.plex_event(*event),
             Msg::Job(id, event) => self.job_event(id, event),
             Msg::JobStaging(id, staging) => {
                 if let Some(job) = self.jobs.iter_mut().find(|j| j.id == id && j.is_running()) {

@@ -23,6 +23,7 @@ mod lyrics;
 mod migration;
 mod output;
 mod player;
+mod plex;
 mod preset;
 mod protocol;
 mod queue;
@@ -94,6 +95,12 @@ const SCENES: &[Scene] = &[
             ("fresh", fixtures::fresh),
             ("library", fixtures::library),
             ("library-row-menu", fixtures::library_row_menu),
+            ("plex-library", fixtures::plex_library),
+            ("plex-connect", fixtures::plex_connect),
+            ("plex-choose", fixtures::plex_choose),
+            ("plex-catalog", fixtures::plex_catalog),
+            ("plex-review", fixtures::plex_review),
+            ("plex-skipped", fixtures::plex_skipped),
             ("library-scanning", fixtures::library_scanning),
             ("library-albums", fixtures::library_albums),
             ("library-upgrade", fixtures::library_upgrade),

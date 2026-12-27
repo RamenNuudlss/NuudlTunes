@@ -6,6 +6,7 @@ mod extensions;
 mod keyboard;
 mod library;
 mod settings;
+mod plex;
 mod shell;
 mod support;
 

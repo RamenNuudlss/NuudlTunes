@@ -204,6 +204,9 @@ fn header(s: &mut App, ui: &mut Ui<'_>, acts: &mut Acts) {
                 s.toggle_library_select_mode();
             }
         }
+        if s.loaded && !s.plex.connected() && kit::icon_button(ui, "plex-connect-open", super::plex::SERVER, "Connect Plex").clicked() {
+            s.open_plex();
+        }
         if s.loaded {
             let label = if s.scanning { "Scanning…" } else { "Scan Folder for FLAC Files" };
             if kit::icon_button(ui, "scan-folder", FOLDER_PLUS, label).clicked() && !s.scanning {
@@ -229,12 +232,20 @@ fn controls(s: &App, ui: &mut Ui<'_>, acts: &mut Acts) {
     let show_status = s.loaded && !s.history.is_empty() && (missing > 0 || lyrics > 0);
     let show_filters = s.browse.open && !s.history.is_empty();
     let show_batch = s.loaded && s.library_select_mode && !s.history.is_empty();
-    if !(s.scanning || show_toolbar || show_status || show_filters || show_batch) {
+    let show_plex = s.loaded && s.plex.connected();
+    if !(show_plex || s.scanning || show_toolbar || show_status || show_filters || show_batch) {
         return;
     }
     ui.column().w_fill().px(kit::page_side()).pb(14).gap(10).children(|ui| {
         if s.scanning {
             scanning(ui);
+        }
+        if show_plex {
+            match super::plex::library_row(s, ui) {
+                Some(super::plex::Ask::Refresh) => acts.push(|s, _| s.refresh_plex()),
+                Some(super::plex::Ask::Manage) => acts.push(|s, _| s.open_plex()),
+                None => {}
+            }
         }
         if show_toolbar {
             toolbar(s, ui, acts);

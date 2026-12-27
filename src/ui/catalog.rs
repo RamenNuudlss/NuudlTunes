@@ -576,6 +576,9 @@ fn track_row(s: &App, ui: &mut Ui<'_>, index: usize, item: &Item, in_library: bo
             });
             if in_library {
                 ui.key(format!("catalog-in-library-{index}"), |ui| kit::pill_icon(ui, icons::CIRCLE_CHECK, "In Library", Tone::Success));
+            } else if let Some(found) = s.plex.find(&item.url, &item.title, &item.detail) {
+                let badge = ui.key(format!("catalog-in-plex-{index}"), |ui| ui.row().children_with_response(|ui| super::plex::badge(ui, found.level))).1;
+                kit::tip(ui, &badge, format!("You have {}", found.track.describe()));
             }
             let (glyph, label) = if saved { (icons::BOOKMARK_FILLED, "Remove from Download Later") } else { (icons::BOOKMARK, "Download Later") };
             let tint = if saved { p.accent } else { p.text_muted };
@@ -635,6 +638,10 @@ fn card(s: &App, ui: &mut Ui<'_>, key: &str, index: usize, item: &Item, width: O
                 }
             });
             ui.text(detail).text_sm().text_color(p.text_muted).truncate();
+            let owned = if item.kind == Kind::Album { s.plex.album_tracks(&item.title, &item.detail) } else { 0 };
+            if owned > 0 {
+                ui.row().children(|ui| kit::pill_icon(ui, icons::CIRCLE_CHECK, &format!("{owned} in Plex"), Tone::Success));
+            }
         })
     });
     if response.clicked() {

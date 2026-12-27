@@ -6,6 +6,7 @@ use crate::jobs::{Alternative, Choice, Job};
 /// What a press in a job row asks for, applied once the rows are built.
 enum Act {
     Retry(u64),
+    DespitePlex(u64),
     Choose(u64, usize),
     Cancel(u64),
     Alternative(u64, Alternative),
@@ -26,7 +27,8 @@ enum Act {
 
 pub(super) fn queue(s: &mut App, ui: &mut Ui<'_>, c: &Counts) {
     let has_failures = c.failed > 0;
-    let retry_label = match (c.failed > 0 || c.interrupted > 0, c.cancelled > 0) {
+    let cancelled = s.downloads().any(|job| job.status == Status::Cancelled && job.control.plex_skip.is_none());
+    let retry_label = match (c.failed > 0 || c.interrupted > 0, cancelled) {
         (true, true) => Some("Retry Unfinished & Cancelled"),
         (true, false) => Some("Retry Unfinished"),
         (false, true) => Some("Retry Cancelled"),
@@ -84,6 +86,7 @@ fn apply(s: &mut App, ui: &mut Ui<'_>, acts: Vec<Act>) {
     for act in acts {
         match act {
             Act::Retry(id) => s.retry_job(id),
+            Act::DespitePlex(id) => s.download_despite_plex(id),
             Act::Choose(id, i) => s.choose(id, i),
             Act::Cancel(id) => s.cancel_job(id),
             Act::Alternative(id, way) => s.try_alternative(id, &way),
@@ -299,6 +302,15 @@ fn job_row(s: &App, ui: &mut Ui<'_>, job: &Job, first_queued: Option<u64>, acts:
         if let Status::Failed(reason) = &job.status {
             failure(s, ui, job, reason, acts);
         }
+        if job.status == Status::Cancelled && let Some(reason) = &job.control.plex_skip {
+            ui.column().w_fill().pl(52).children(|ui| {
+                kit::banner(ui, &format!("job-in-plex-{}", job.id), Tone::Warning, "Skipped", reason, |ui| {
+                    if kit::button(ui, &format!("despite-plex-{}", job.id), "Download Anyway", Some(icons::DOWNLOAD), Variant::Outline).clicked() {
+                        acts.push(Act::DespitePlex(job.id));
+                    }
+                });
+            });
+        }
         if job.show_log && !job.log.is_empty() {
             ui.row().w_fill().pl(52).children(|ui| {
                 if log(ui, job) {
@@ -392,6 +404,7 @@ fn status(ui: &mut Ui<'_>, job: &Job) {
             }
             Status::Done => (icons::CIRCLE_CHECK, "Saved", Tone::Success),
             Status::Failed(_) => (icons::CIRCLE_X, "Failed", Tone::Error),
+            Status::Cancelled if job.control.plex_skip.is_some() => (icons::CIRCLE_CHECK, "In Plex", Tone::Neutral),
             Status::Cancelled => (icons::CIRCLE_X, "Cancelled", Tone::Neutral),
             Status::Interrupted => (icons::TRIANGLE_ALERT, "Interrupted", Tone::Warning),
             Status::WaitingRetry => unreachable!(),
@@ -414,6 +427,7 @@ fn actions(ui: &mut Ui<'_>, job: &Job, first_queued: Option<u64>, acts: &mut Vec
                     acts.push(Act::Dismiss(id));
                 }
             }
+            Status::Cancelled if job.control.plex_skip.is_some() => {}
             Status::Cancelled | Status::Interrupted => {
                 let label = if crate::resume::available(job, &job.extension.manifest).is_some() { "Resume Transfer" } else { "Restart Attempt" };
                 if act(ui, &format!("retry-{id}"), icons::REFRESH_CW, label, p.text_muted, true) {

@@ -371,6 +371,7 @@ impl App {
                 job.batch_service = batch_service;
                 if batch_manual {job.control.destinations.clear();}
             }
+            job.control.plex_allowed = self.plex.take_allowed(&job.original_url);
             self.forget_later(&job.original_url);
             self.jobs.push(job);
             added += 1;
@@ -477,6 +478,9 @@ impl App {
             self.warn(format!("No installed extension handles {host}."));
             return;
         };
+        if self.ask_about_plex(std::slice::from_ref(&url), true) {
+            return;
+        }
         let picks = extension
             .manifest
             .options
@@ -492,6 +496,7 @@ impl App {
             job.title = Some(title.clone());
             format!("\"{title}\"")
         };
+        job.control.plex_allowed = self.plex.take_allowed(&job.original_url);
         self.forget_later(&job.original_url);
         self.jobs.push(job);
         self.success(format!("Queued {label} for download"));
@@ -798,7 +803,13 @@ impl App {
                 if self.jobs[index].cancelling {
                     return;
                 }
-                if let Some(url) = job_line(&mut self.jobs[index], line) {
+                let named = |job: &Job| (job.title.clone(), job.artist.clone(), job.album.clone(), job.control.recording.duration_ms);
+                let before = named(&self.jobs[index]);
+                let cover = job_line(&mut self.jobs[index], line);
+                if named(&self.jobs[index]) != before {
+                    self.stop_if_in_plex(index);
+                }
+                if let Some(url) = cover {
                     let paths = self.paths.clone();
                     self.background_opt(move || {
                         library::cover_from_url(&paths, &url).map(|(path, bytes)| Msg::JobCover(job_id, path, bytes))
@@ -1314,6 +1325,7 @@ impl App {
             cover: job.cover.clone(),
             date,
         };
+        self.plex.remember(job);
         let flac = job.saved.iter().find(|f| f.to_lowercase().ends_with(".flac")).cloned();
         let needs_cover = job.cover.is_none();
         let auto_tag = job.auto_tag;
@@ -1529,7 +1541,7 @@ impl App {
             return;
         }
         let ids: Vec<u64> = self.downloads().filter(|job| matches!(job.status, Status::Failed(_) | Status::Cancelled | Status::Interrupted)
-            && !job.options_need_review).map(|job| job.id).collect();
+            && job.control.plex_skip.is_none() && !job.options_need_review).map(|job| job.id).collect();
         for id in ids { self.retry_job(id); }
     }
 

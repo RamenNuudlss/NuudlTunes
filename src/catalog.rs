@@ -802,10 +802,14 @@ impl App {
             .map(|item| item.url.as_str())
             .filter(|url| !existing.contains(*url))
             .collect();
-        if !urls.is_empty() {
+        let asked: Vec<String> = urls.iter().map(|url| (*url).to_owned()).collect();
+        let selected = urls.join(" ");
+        if self.ask_about_plex(&asked, false) {
+            return;
+        }
+        if !asked.is_empty() {
             self.batch_destination = None;
             let draft = self.url.text.trim();
-            let selected = urls.join(" ");
             self.url = TextEdit::new(&if draft.is_empty() { selected } else { format!("{draft} {selected}") });
         }
         if !self.catalog.selected.is_empty() {

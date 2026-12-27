@@ -1315,3 +1315,70 @@ pub fn extension_identity_migration(s:&mut App) {
     let mut updated=installed("hera");updated.manifest.legacy_fingerprints=vec![extensions::identity_fingerprint("previous-downloader"),extensions::identity_fingerprint("Previous Downloader")];
     s.apply(crate::app::Msg::Imported(PathBuf::from("hera.fext"),Ok(Box::new(updated))));
 }
+
+// ------------------------------------------------------------------ Plex
+
+/// Connects made-up Plex tracks to the app.
+pub fn with_plex(s: &mut App) {
+    let track = |title: &str, artist: &str, album: &str| crate::plex::Track { title: title.into(), artist: artist.into(), album: album.into(), ..Default::default() };
+    s.plex.config = Some(crate::plex::Config {
+        server: "http://192.168.1.5:32400".into(),
+        token: "sample".into(),
+        library: crate::plex::Library { key: "3".into(), title: "Music".into() },
+    });
+    s.plex.set_tracks(crate::plex::Cache {
+        updated: crate::jobs::now(),
+        tracks: vec![
+            track("Golden", "HUNTR/X", "KPop Demon Hunters"),
+            track("Sample Track 2", "Sample Artist", "Sample Album"),
+            track("Sample Track 3 (Live)", "Sample Artist", "Sample Album Live"),
+            track("Sample Track 5", "Sample Artist", "Sample Album"),
+        ],
+    });
+}
+
+pub fn plex_library(s: &mut App) {
+    library(s);
+    with_plex(s);
+}
+
+pub fn plex_connect(s: &mut App) {
+    library(s);
+    s.open_plex();
+}
+
+pub fn plex_choose(s: &mut App) {
+    plex_connect(s);
+    let library = |key: &str, title: &str| crate::plex::Library { key: key.into(), title: title.into() };
+    s.plex.choices = Some((crate::plex::Config::default(), vec![library("3", "Music"), library("7", "Soundtracks")]));
+}
+
+pub fn plex_catalog(s: &mut App) {
+    catalog_batch(s);
+    with_plex(s);
+    s.catalog.selected.clear();
+    if let Some(page) = &mut s.catalog.result {
+        page.items.truncate(6);
+        page.items.push(crate::catalog::Item {
+            kind: crate::catalog::Kind::Album,
+            title: "Sample Album".into(),
+            detail: "Sample Artist".into(),
+            url: "https://open.spotify.com/album/1".into(),
+            artwork: None,
+        });
+    }
+}
+
+pub fn plex_review(s: &mut App) {
+    plex_catalog(s);
+    s.catalog.selected = s.catalog.result.iter().flat_map(|page| &page.items).filter(|item| item.kind == crate::catalog::Kind::Track).map(|item| item.url.clone()).collect();
+    s.prepare_catalog_tracks();
+}
+
+pub fn plex_skipped(s: &mut App) {
+    *s = app();
+    with_plex(s);
+    let id = job(s, "nereus", "https://tidal.com/track/441821360", Status::Running);
+    s.job_event(id, crate::runner::JobEvent::Line(r#"@flacora {"event":"track","title":"Golden","artist":"HUNTR/X","album":"KPop Demon Hunters"}"#.into()));
+    s.job_event(id, crate::runner::JobEvent::Exit(Ok(1)));
+}
