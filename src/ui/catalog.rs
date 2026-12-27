@@ -26,6 +26,9 @@ enum Intent {
     Open(String),
     Quick(String, String),
     Later(usize),
+    /// Move one item to Downloads.
+    Move(usize),
+    MoveSelected,
     Artwork(String),
 }
 
@@ -87,6 +90,7 @@ fn body(s: &mut App, ui: &mut Ui<'_>, tx: &mut Tx) {
     }
     controls(s, ui);
     status(s, ui);
+    gathering(s, ui);
     error(s, ui);
     match s.catalog.result.clone() {
         Some(result) => results(s, ui, tx, &result),
@@ -186,6 +190,60 @@ fn status(s: &mut App, ui: &mut Ui<'_>) {
     if cancel {
         s.catalog.cancel();
     }
+}
+
+/// How far collecting the tracks of albums and artists has come.
+fn gathering(s: &mut App, ui: &mut Ui<'_>) {
+    let Some(gather) = &s.catalog.gather else { return };
+    let (title, detail) = (format!("Collecting Tracks: {}", gather.title()), gather.progress());
+    let mut cancel = false;
+    ui.key("catalog-gather", |ui| {
+        kit::group(ui, |ui| {
+            kit::group_row(ui, |ui| {
+                ui.spinner().size(16);
+                kit::row_text(ui, &title, Some(&detail));
+                cancel = kit::button(ui, "catalog-gather-cancel", "Cancel", Some(icons::X), Variant::Outline).clicked();
+            });
+        });
+    });
+    if cancel {
+        s.cancel_gather();
+    }
+}
+
+/// The menu of a right click on `item`.
+fn item_menu(s: &App, ui: &mut Ui<'_>, target: &Response, index: usize, item: &Item, intents: &mut Vec<Intent>) {
+    let selected = s.catalog.selected.contains(&item.url);
+    let count = s.catalog.selected.len();
+    ui.context_menu(target).children(|ui| {
+        if selected && count > 1 {
+            if ui.menu_item(format!("Move {count} Selected to Downloads")).clicked() {
+                intents.push(Intent::MoveSelected);
+            }
+        } else {
+            let label = match item.kind {
+                Kind::Track => "Move to Downloads",
+                Kind::Album => "Move Album to Downloads",
+                Kind::Playlist => "Move Playlist to Downloads",
+                Kind::Artist => "Move All Artist's Albums to Downloads",
+            };
+            if ui.menu_item(label).clicked() {
+                intents.push(Intent::Move(index));
+            }
+        }
+        if ui.menu_item(if selected { "Deselect" } else { "Select" }).clicked() {
+            intents.push(Intent::Toggle(item.url.clone()));
+        }
+        ui.menu_separator();
+        if item.kind == Kind::Track {
+            let saved = s.settings.saved.later.iter().any(|b| b.url == item.url);
+            if ui.menu_item(if saved { "Remove from Download Later" } else { "Download Later" }).clicked() {
+                intents.push(Intent::Later(index));
+            }
+        } else if ui.menu_item("Open").clicked() {
+            intents.push(Intent::Open(item.url.clone()));
+        }
+    });
 }
 
 fn error(s: &mut App, ui: &mut Ui<'_>) {
@@ -426,6 +484,11 @@ fn apply(s: &mut App, intents: Vec<Intent>) {
             Intent::Open(url) => s.open_catalog(url, true),
             Intent::Quick(url, title) => s.quick_queue_catalog_track(url, title),
             Intent::Later(index) => s.save_later(index),
+            Intent::Move(index) => {
+                let item = s.catalog.result.as_ref().and_then(|page| page.items.get(index)).cloned();
+                s.move_to_downloads(item.into_iter().collect());
+            }
+            Intent::MoveSelected => s.prepare_catalog_tracks(),
             Intent::Artwork(url) => s.request_catalog_artwork(&url),
         }
     }
@@ -521,6 +584,14 @@ fn by_kind(s: &App, ui: &mut Ui<'_>, result: &ResultPage, only: Option<Kind>, in
                         kit::section_label(ui, kind.plural());
                         ui.text(items.len()).text_sm().text_color(p.text_dim);
                     });
+                    if kind != Kind::Track {
+                        ui.spacer();
+                        let all = items.iter().all(|(_, item)| s.catalog.selected.contains(&item.url));
+                        let label = if all { "Clear".to_owned() } else { format!("Select All {}", kind.plural()) };
+                        if kit::button(ui, &format!("catalog-select-{}", kind.plural().to_lowercase()), &label, Some(if all { icons::X } else { icons::LIST_CHECKS }), Variant::Ghost).clicked() {
+                            intents.extend(items.iter().filter(|(_, item)| all || !s.catalog.selected.contains(&item.url)).map(|(_, item)| Intent::Toggle(item.url.clone())));
+                        }
+                    }
                 });
                 if kind == Kind::Track {
                     ui.key("catalog-rows", |ui| {
@@ -553,7 +624,7 @@ fn track_row(s: &App, ui: &mut Ui<'_>, index: usize, item: &Item, in_library: bo
     let selected = s.catalog.selected.contains(&item.url);
     let saved = s.settings.saved.later.iter().any(|b| b.url == item.url);
     let busy = s.importing > 0;
-    ui.row()
+    let (names, _) = ui.row()
         .w_fill()
         .min_h(theme::ROW_TALL)
         .px(12)
@@ -562,17 +633,21 @@ fn track_row(s: &App, ui: &mut Ui<'_>, index: usize, item: &Item, in_library: bo
         .items_center()
         .when(selected, |c| c.bg(p.selected))
         .hover(|st| st.bg(if selected { p.selected } else { p.hover }))
-        .children(|ui| {
+        .children_with_response(|ui| {
             let mut on = selected;
             let toggled = kit::keyed(ui, format!("catalog-item-{index}"), |ui| ui.checkbox(&mut on, "").aria_label(format!("Select {}", item.title)).response());
             if toggled.changed() {
                 intents.push(Intent::Toggle(item.url.clone()));
             }
-            item_art(s, ui, &format!("catalog-artwork-{index}"), item, index, ROW_ART, intents);
-            ui.column().w_fill().gap(2).layout_priority(0.5).children(|ui| {
-                ui.text(&item.title).font_medium().text_color(p.text).truncate();
-                let detail = if item.detail.is_empty() { item.kind.label().to_owned() } else { item.detail.clone() };
-                ui.text(detail).text_sm().text_color(p.text_muted).truncate();
+            // The art and the names answer a right click together.
+            let (names, _) = ui.row().w_fill().min_w(0).gap(12).items_center().layout_priority(0.5).children_with_response(|ui| {
+                item_art(s, ui, &format!("catalog-artwork-{index}"), item, index, ROW_ART, intents);
+                ui.column().w_fill().gap(2).layout_priority(0.5).children(|ui| {
+                    ui.text(&item.title).font_medium().text_color(p.text).truncate();
+                    let detail = if item.detail.is_empty() { item.kind.label().to_owned() } else { item.detail.clone() };
+                    ui.text(detail).text_sm().text_color(p.text_muted).truncate();
+                });
+                kit::right_click_area(ui)
             });
             if in_library {
                 ui.key(format!("catalog-in-library-{index}"), |ui| kit::pill_icon(ui, icons::CIRCLE_CHECK, "In Library", Tone::Success));
@@ -588,14 +663,16 @@ fn track_row(s: &App, ui: &mut Ui<'_>, index: usize, item: &Item, in_library: bo
             if kit::icon_button_if(ui, &format!("catalog-quick-{index}"), icons::PLUS, "Quick Queue to Downloads", p.text_muted, !busy).clicked() {
                 intents.push(Intent::Quick(item.url.clone(), item.title.clone()));
             }
+            names
         });
+    item_menu(s, ui, &names, index, item, intents);
 }
 
 /// A cover card. Tracks toggle their selection; other kinds open. `width` fixes the card's
 /// width in shelves; in grids it fills its cell.
 fn card(s: &App, ui: &mut Ui<'_>, key: &str, index: usize, item: &Item, width: Option<f32>, intents: &mut Vec<Intent>) {
     let p = pal();
-    let selected = item.kind == Kind::Track && s.catalog.selected.contains(&item.url);
+    let selected = s.catalog.selected.contains(&item.url);
     let image = artwork_of(s, item);
     let round = item.kind == Kind::Artist;
     let bitmap = image.as_ref().and_then(Image::bitmap);
@@ -647,6 +724,7 @@ fn card(s: &App, ui: &mut Ui<'_>, key: &str, index: usize, item: &Item, width: O
     if response.clicked() {
         intents.push(if item.kind == Kind::Track { Intent::Toggle(item.url.clone()) } else { Intent::Open(item.url.clone()) });
     }
+    item_menu(s, ui, response.pointer(), index, item, intents);
     if image.is_none()
         && let (Some(url), Some(r)) = (&item.artwork, &art_response)
     {

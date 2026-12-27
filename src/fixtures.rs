@@ -1382,3 +1382,10 @@ pub fn plex_skipped(s: &mut App) {
     s.job_event(id, crate::runner::JobEvent::Line(r#"@flacora {"event":"track","title":"Golden","artist":"HUNTR/X","album":"KPop Demon Hunters"}"#.into()));
     s.job_event(id, crate::runner::JobEvent::Exit(Ok(1)));
 }
+
+/// An album and an artist selected, with the tracks of another artist being collected.
+pub fn catalog_gather(s: &mut App) {
+    catalog_results(s);
+    s.catalog.selected = s.catalog.result.iter().flat_map(|page| &page.items).skip(1).map(|item| item.url.clone()).collect();
+    s.catalog.gather = Some(crate::catalog::gather::Gather::sample());
+}

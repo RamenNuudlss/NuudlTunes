@@ -71,3 +71,40 @@ fn the_connect_button_fits_the_smallest_window() {
         assert!(key_rect(&mut harness, key).right() <= size.0);
     }
 }
+
+#[test]
+fn a_right_click_moves_or_selects_what_is_under_it() {
+    use crate::app::Page;
+    use cpui_test::Role;
+    let mut harness = harness_at(fixtures::plex_catalog, (1180.0, 1000.0));
+    fn menu(harness: &mut cpui_test::Harness<crate::app::App>, key: &str) {
+        let at = key_center(harness, key);
+        harness.secondary_click_at(at);
+        harness.advance(std::time::Duration::from_millis(500));
+    }
+    let album = "https://open.spotify.com/album/1";
+    menu(&mut harness, "catalog-item-6");
+    harness.click(Role::MenuItem, "Select");
+    harness.advance(std::time::Duration::from_millis(500));
+    assert!(harness.app.catalog.selected.contains(album));
+    assert_eq!(harness.app.page, Page::Catalog, "a right click does not open the album");
+    // The same menu on the card while it is selected.
+    menu(&mut harness, "catalog-item-6");
+    harness.click(Role::MenuItem, "Deselect");
+    harness.advance(std::time::Duration::from_millis(500));
+    assert!(harness.app.catalog.selected.is_empty());
+    menu(&mut harness, "catalog-artwork-0");
+    harness.click(Role::MenuItem, "Move to Downloads");
+    harness.frame();
+    assert_eq!(harness.app.page, Page::Downloads);
+    assert_eq!(harness.app.url.text.split(' ').count(), 1);
+}
+
+#[test]
+fn all_albums_can_be_selected_at_once() {
+    let mut harness = harness_at(fixtures::plex_catalog, (1180.0, 1000.0));
+    click_key(&mut harness, "catalog-select-albums");
+    assert_eq!(harness.app.catalog.selected.len(), 1);
+    click_key(&mut harness, "catalog-select-albums");
+    assert!(harness.app.catalog.selected.is_empty());
+}

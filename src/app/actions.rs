@@ -581,6 +581,7 @@ impl App {
         let Some(file) = self.pending_imports.pop_front() else { return };
         let mut in_use = self.removing.clone();
         in_use.extend(self.catalog.active_extension().map(str::to_owned));
+        in_use.extend(self.catalog.gather.as_ref().map(|gather| gather.provider().to_owned()));
         in_use.extend(self.jobs.iter().filter(|j| j.is_running()).map(|j| j.extension.manifest.id.clone()));
         // No check starts while packages install, so these are all that can hold files.
         let checks = self.status_commands.clone();

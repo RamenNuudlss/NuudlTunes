@@ -1,0 +1,387 @@
+//! Collects every track of chosen albums, playlists and artists in the background, for Downloads.
+
+use super::{App, Item, Kind, MAX_CATALOG_ITEMS, OwnedProcess, ResultPage, read_page};
+use crate::app::Msg;
+use crate::plex::{Index, Level, Track};
+use crate::runner::JobEvent;
+use crate::{destination::canonical, protocol};
+use std::collections::{BTreeSet, VecDeque};
+
+const MAX_COLLECTIONS: usize = 1000;
+
+/// Something to open, or a track to take as it is.
+struct Source {
+    item: Item,
+    /// Who the tracks are by, when they do not say themselves.
+    artist: String,
+}
+
+/// The tracks that came from one source.
+struct Group {
+    /// The album's name; empty for playlists and single tracks.
+    album: String,
+    tracks: Vec<Item>,
+}
+
+struct Open {
+    source: Source,
+    items: Vec<Item>,
+    /// Albums that others made and the artist only appears on.
+    guests: BTreeSet<String>,
+    cursors: BTreeSet<String>,
+    /// Stops the extension when collecting is cancelled.
+    _process: OwnedProcess,
+    page: Option<ResultPage>,
+    error: Option<String>,
+}
+
+pub struct Gather {
+    id: u64,
+    provider: String,
+    title: String,
+    waiting: VecDeque<Source>,
+    open: Option<Open>,
+    seen: BTreeSet<String>,
+    groups: Vec<Group>,
+    done: usize,
+    failed: Vec<String>,
+}
+
+impl Gather {
+    /// One in progress with nothing behind it, for a scene.
+    pub fn sample() -> Self {
+        let item = Item { kind: Kind::Album, title: "Sample Album".into(), detail: String::new(), url: "https://example.com/album/1".into(), artwork: None };
+        Self {
+            id: 0,
+            provider: "deezer-web".into(),
+            title: "Sample Artist".into(),
+            waiting: (0..9).map(|_| Source { item: item.clone(), artist: String::new() }).collect(),
+            open: None,
+            seen: BTreeSet::new(),
+            groups: vec![Group { album: "Sample Album".into(), tracks: vec![item; 41] }],
+            done: 3,
+            failed: Vec::new(),
+        }
+    }
+
+    pub fn title(&self) -> &str {
+        &self.title
+    }
+
+    pub fn provider(&self) -> &str {
+        &self.provider
+    }
+
+    pub fn progress(&self) -> String {
+        let tracks: usize = self.groups.iter().map(|group| group.tracks.len()).sum();
+        let total = self.done + self.waiting.len() + usize::from(self.open.is_some());
+        format!("{} of {total} opened · {tracks} track{} so far", self.done, if tracks == 1 { "" } else { "s" })
+    }
+
+    fn add(&mut self, album: String, tracks: Vec<Item>) {
+        if !tracks.is_empty() {
+            self.groups.push(Group { album, tracks });
+        }
+    }
+
+    /// Sorts what a source had into tracks and more to open.
+    fn take(&mut self, open: Open) {
+        let Open { source, items, guests, .. } = open;
+        let artist = if source.item.kind == Kind::Artist { source.item.title.clone() } else { source.artist };
+        let (mut tracks, others): (Vec<_>, Vec<_>) = items.into_iter().partition(|item| item.kind == Kind::Track);
+        for track in tracks.iter_mut().filter(|track| track.detail.trim().is_empty()) {
+            track.detail.clone_from(&artist);
+        }
+        if source.item.kind != Kind::Artist {
+            self.add(if source.item.kind == Kind::Album { source.item.title } else { String::new() }, tracks);
+            return;
+        }
+        let albums: Vec<_> = others.into_iter().filter(|item| item.kind == Kind::Album && !guests.contains(&item.url)).collect();
+        // An artist's popular tracks are on the albums too.
+        if albums.is_empty() {
+            self.add(String::new(), tracks);
+        }
+        for item in albums {
+            if self.seen.len() < MAX_COLLECTIONS && self.seen.insert(canonical(&item.url)) {
+                self.waiting.push_back(Source { item, artist: artist.clone() });
+            }
+        }
+    }
+
+    /// Every track once, and how many repeats were left out. Of a song on several releases, the
+    /// one on the largest stays.
+    fn tracks(&self, known: &BTreeSet<String>) -> (Vec<Item>, usize) {
+        let mut order: Vec<usize> = (0..self.groups.len()).collect();
+        order.sort_by_key(|at| std::cmp::Reverse(self.groups[*at].tracks.len()));
+        let mut index = Index::default();
+        let mut links = known.clone();
+        let mut kept: Vec<Vec<Item>> = self.groups.iter().map(|_| Vec::new()).collect();
+        let mut repeats = 0;
+        for at in order {
+            let group = &self.groups[at];
+            for item in &group.tracks {
+                let repeat = index.find(&item.title, &item.detail, &group.album, 0).is_some_and(|found| found.level == Level::Same);
+                if links.insert(canonical(&item.url)) && !repeat {
+                    kept[at].push(item.clone());
+                } else {
+                    repeats += 1;
+                }
+            }
+            // Only now, so an album may have two tracks of one name.
+            for item in &kept[at] {
+                let artist = item.detail.split(['·', '•', '|']).next().unwrap_or_default().trim();
+                index.add(Track { title: item.title.clone(), artist: artist.into(), album: group.album.clone(), ..Track::default() });
+            }
+        }
+        (kept.into_iter().flatten().collect(), repeats)
+    }
+}
+
+/// The albums of an artist's page that only stand under headings such as "Appears On".
+fn guests(page: &ResultPage) -> BTreeSet<String> {
+    let guest = |title: &str| {
+        let title = title.to_lowercase();
+        ["appears on", "featured on", "featuring", "related", "fans also"].iter().any(|word| title.contains(word))
+    };
+    let (theirs, own): (Vec<_>, Vec<_>) = page.sections.iter().partition(|section| guest(&section.title));
+    let own: BTreeSet<&String> = own.into_iter().flat_map(|section| &section.urls).collect();
+    theirs.into_iter().flat_map(|section| &section.urls).filter(|url| !own.contains(url)).cloned().collect()
+}
+
+impl App {
+    /// Moves the catalog items `picked` to Downloads. Albums, playlists and artists are opened
+    /// first to find their tracks.
+    pub fn move_to_downloads(&mut self, picked: Vec<Item>) {
+        if picked.is_empty() {
+            return;
+        }
+        if picked.iter().all(|item| item.kind == Kind::Track) {
+            self.send_tracks(picked);
+            return;
+        }
+        if self.catalog.gather.is_some() {
+            self.warn("Still collecting the last tracks. Wait for them or cancel first.");
+            return;
+        }
+        if self.wait_for_import() {
+            return;
+        }
+        let Some(provider) = self.catalog.request.as_ref().map(|request| request.provider.clone()).or_else(|| self.chosen_catalog_provider().map(|p| p.manifest.id.clone())) else {
+            self.warn("The catalog extension is unavailable.");
+            return;
+        };
+        let title = if let [only] = picked.as_slice() { only.title.clone() } else { format!("{} Selected Items", picked.len()) };
+        self.catalog.serial += 1;
+        let mut gather = Gather {
+            id: self.catalog.serial,
+            provider,
+            title,
+            waiting: VecDeque::new(),
+            open: None,
+            seen: BTreeSet::new(),
+            groups: Vec::new(),
+            done: 0,
+            failed: Vec::new(),
+        };
+        for item in picked {
+            if item.kind == Kind::Track {
+                gather.add(String::new(), vec![item]);
+            } else if gather.seen.insert(canonical(&item.url)) {
+                gather.waiting.push_back(Source { artist: item.detail.clone(), item });
+            }
+        }
+        self.catalog.selected.clear();
+        self.catalog.gather = Some(gather);
+        self.gather_next();
+    }
+
+    pub fn cancel_gather(&mut self) {
+        self.catalog.gather = None;
+    }
+
+    fn gather_next(&mut self) {
+        let Some(gather) = &mut self.catalog.gather else { return };
+        let Some(source) = gather.waiting.pop_front() else { return self.finish_gather() };
+        self.gather_page(source, Vec::new(), BTreeSet::new(), BTreeSet::new(), None);
+    }
+
+    fn gather_page(&mut self, source: Source, items: Vec<Item>, guests: BTreeSet<String>, cursors: BTreeSet<String>, cursor: Option<String>) {
+        let Some(gather) = &self.catalog.gather else { return };
+        let process = self.run_catalog(&gather.provider, vec!["--browse".into(), source.item.url.clone()], cursor.as_deref(), {
+            let id = gather.id;
+            move |event| Msg::Gather(id, event)
+        });
+        match process {
+            Ok(process) => {
+                if let Some(gather) = &mut self.catalog.gather {
+                    gather.open = Some(Open { source, items, guests, cursors, _process: OwnedProcess(process), page: None, error: None });
+                }
+            }
+            Err(error) => {
+                self.catalog.gather = None;
+                self.error(error);
+            }
+        }
+    }
+
+    pub(crate) fn gather_event(&mut self, id: u64, event: JobEvent) {
+        let Some(gather) = self.catalog.gather.as_mut().filter(|gather| gather.id == id) else { return };
+        let Some(open) = &mut gather.open else { return };
+        let exit = match event {
+            JobEvent::Line(line) => {
+                if let Some(page) = read_page(&line) {
+                    open.page = Some(page);
+                } else if let Some(error) = protocol::error_line(&line) {
+                    open.error = Some(error);
+                }
+                return;
+            }
+            JobEvent::Exit(exit) => exit,
+        };
+        let Some(mut open) = gather.open.take() else { return };
+        let page = open.page.take().filter(|_| matches!(exit, Ok(0)));
+        let Some(page) = page else {
+            gather.done += 1;
+            let reason = open.error.take().map(|error| format!(" ({error})")).unwrap_or_default();
+            gather.failed.push(format!("{}{reason}", open.source.item.title));
+            // The tracks of earlier pages are left out too: half an album looks like a whole one.
+            return self.gather_next();
+        };
+        open.guests.extend(guests(&page));
+        open.items.extend(page.items);
+        let next = page.next.filter(|next| !next.is_empty() && open.items.len() < MAX_CATALOG_ITEMS && open.cursors.insert(next.clone()));
+        if next.is_some() {
+            return self.gather_page(open.source, open.items, open.guests, open.cursors, next);
+        }
+        gather.done += 1;
+        gather.take(open);
+        self.gather_next();
+    }
+
+    fn finish_gather(&mut self) {
+        let Some(gather) = self.catalog.gather.take() else { return };
+        let known: BTreeSet<String> = self
+            .library_url_set()
+            .into_iter()
+            .chain(self.jobs.iter().filter(|job| !job.is_finished()).map(|job| canonical(&job.original_url)))
+            .collect();
+        let (tracks, repeats) = gather.tracks(&known);
+        let count = tracks.len();
+        if let Some(first) = gather.failed.first() {
+            let more = if gather.failed.len() > 1 { format!(" and {} more", gather.failed.len() - 1) } else { String::new() };
+            self.warn(format!("Could not open {first}{more}, so those tracks are missing."));
+        }
+        if tracks.is_empty() {
+            if gather.failed.is_empty() {
+                self.success(if repeats > 0 { "Those tracks are all in the Library or queue." } else { "There were no tracks to download." });
+            }
+            return;
+        }
+        self.send_tracks(tracks);
+        let left_out = if repeats > 0 { format!(" Left out {repeats} repeat{}.", if repeats == 1 { "" } else { "s" }) } else { String::new() };
+        self.success(format!("Found {count} track{} in {}.{left_out}", if count == 1 { "" } else { "s" }, gather.title));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::fixtures;
+    use crate::runner::JobHandle;
+    use serde_json::json;
+
+    fn item(kind: Kind, title: &str, detail: &str, id: &str) -> Item {
+        Item { kind, title: title.into(), detail: detail.into(), url: format!("https://open.spotify.com/{}/{id}", kind.label().to_lowercase()), artwork: None }
+    }
+
+    fn json_item(kind: &str, title: &str, id: &str) -> serde_json::Value {
+        json!({ "kind": kind, "title": title, "url": format!("https://open.spotify.com/{kind}/{id}") })
+    }
+
+    /// An app collecting `picked`, which opens pages when [`answer`] speaks for the extension.
+    fn collecting(picked: Vec<Item>) -> (App, tempfile::TempDir) {
+        let home = tempfile::tempdir().unwrap();
+        let mut app = App::default();
+        fixtures::catalog_batch(&mut app);
+        app.paths.root = home.path().into();
+        app.catalog.selected.clear();
+        app.link = Some(crate::app::Link::new(std::sync::Arc::new(|| {})));
+        for extension in &mut app.installed {
+            extension.dir = home.path().join(&extension.manifest.id);
+            extension.manifest.executable.insert(crate::extensions::platform().into(), "none".into());
+        }
+        app.move_to_downloads(picked);
+        (app, home)
+    }
+
+    fn opened(app: &App) -> Option<&str> {
+        Some(app.catalog.gather.as_ref()?.open.as_ref()?.source.item.title.as_str())
+    }
+
+    fn answer(app: &mut App, page: serde_json::Value) {
+        let id = app.catalog.gather.as_ref().unwrap().id;
+        app.gather_event(id, JobEvent::Line(format!("{}{}", protocol::PREFIX, json!({ "event": "catalog", "page": page }))));
+        app.gather_event(id, JobEvent::Exit(Ok(0)));
+    }
+
+    fn ids(app: &App) -> Vec<&str> {
+        app.url.text.split_whitespace().filter_map(|url| url.rsplit('/').next()).collect()
+    }
+
+    #[test]
+    fn an_album_goes_to_downloads_with_all_its_pages() {
+        let (mut app, _home) = collecting(vec![item(Kind::Album, "Album", "Band", "a")]);
+        answer(&mut app, json!({ "title": "Album", "items": [json_item("track", "One", "1")], "next": "2" }));
+        assert!(app.url.text.is_empty(), "nothing moves before the album is whole");
+        answer(&mut app, json!({ "title": "Album", "items": [json_item("track", "Two", "2")], "next": null }));
+        assert_eq!(ids(&app), ["1", "2"]);
+        assert!(app.page == crate::app::Page::Downloads && app.catalog.gather.is_none());
+    }
+
+    #[test]
+    fn an_artist_brings_every_album_once_and_no_guest_albums() {
+        let (mut app, _home) = collecting(vec![item(Kind::Artist, "Band", "", "b")]);
+        answer(&mut app, json!({
+            "title": "Band", "next": null,
+            "items": [json_item("track", "Hit", "hit"), json_item("album", "Hit", "single"), json_item("album", "Album", "a"), json_item("album", "Live in Rome", "l"), json_item("album", "Others", "o")],
+            "sections": [
+                { "title": "Singles", "urls": ["https://open.spotify.com/album/single"] },
+                { "title": "Albums", "urls": ["https://open.spotify.com/album/a", "https://open.spotify.com/album/l"] },
+                { "title": "Appears On", "urls": ["https://open.spotify.com/album/o"] }],
+        }));
+        assert_eq!(opened(&app), Some("Hit"));
+        answer(&mut app, json!({ "title": "Hit", "items": [json_item("track", "Hit", "h1")], "next": null }));
+        answer(&mut app, json!({ "title": "Album", "items": [json_item("track", "Hit", "h2"), json_item("track", "Deep Cut", "d")], "next": null }));
+        assert_eq!(opened(&app), Some("Live in Rome"));
+        answer(&mut app, json!({ "title": "Live in Rome", "items": [json_item("track", "Hit", "h3")], "next": null }));
+        assert_eq!(ids(&app), ["h2", "d", "h3"], "the single repeats the album; the live version does not");
+    }
+
+    #[test]
+    fn a_failed_album_does_not_stop_the_others() {
+        let (mut app, _home) = collecting(vec![item(Kind::Album, "Gone", "Band", "g"), item(Kind::Track, "Alone", "Band", "t"), item(Kind::Album, "Album", "Band", "a")]);
+        let id = app.catalog.gather.as_ref().unwrap().id;
+        app.gather_event(id, JobEvent::Exit(Ok(1)));
+        answer(&mut app, json!({ "title": "Album", "items": [json_item("track", "One", "1")], "next": null }));
+        assert_eq!(ids(&app), ["t", "1"]);
+    }
+
+    #[test]
+    fn collected_tracks_are_checked_against_plex() {
+        let (mut app, _home) = collecting(vec![item(Kind::Album, "Sample Album", "Sample Artist", "a")]);
+        fixtures::with_plex(&mut app);
+        answer(&mut app, json!({ "title": "Sample Album", "items": [json_item("track", "Sample Track 2", "2"), json_item("track", "New", "n")], "next": null }));
+        assert_eq!(app.plex.review.as_ref().unwrap().items.len(), 1);
+        app.finish_plex_review();
+        assert_eq!(ids(&app), ["n"]);
+    }
+
+    #[test]
+    fn cancelling_stops_the_extension_and_moves_nothing() {
+        let (mut app, _home) = collecting(vec![item(Kind::Album, "Album", "Band", "a")]);
+        let handle = JobHandle::detached();
+        app.catalog.gather.as_mut().unwrap().open.as_mut().unwrap()._process = OwnedProcess(handle.clone());
+        app.cancel_gather();
+        assert!(handle.is_cancelled() && app.url.text.is_empty());
+    }
+}

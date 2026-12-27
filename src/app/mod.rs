@@ -171,6 +171,7 @@ pub enum Msg {
     TrackSpecs(String, Option<library::TrackSpecs>),
     LibraryExported(Result<(PathBuf, usize), String>),
     Plex(Box<crate::plex::Event>),
+    Gather(u64, JobEvent),
     Error(String),
 }
 
@@ -787,6 +788,7 @@ impl App {
                 }
             }
             Msg::Plex(event) => self.plex_event(*event),
+            Msg::Gather(id, event) => self.gather_event(id, event),
             Msg::Job(id, event) => self.job_event(id, event),
             Msg::JobStaging(id, staging) => {
                 if let Some(job) = self.jobs.iter_mut().find(|j| j.id == id && j.is_running()) {

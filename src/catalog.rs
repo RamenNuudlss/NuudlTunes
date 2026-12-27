@@ -23,6 +23,7 @@ static ARTWORK_CLIENT: LazyLock<Option<Client>> = LazyLock::new(|| {
 });
 
 use crate::track_links;
+pub mod gather;
 pub mod shelf;
 
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
@@ -232,6 +233,8 @@ struct Pending {
 #[derive(Default)]
 pub struct Catalog {
     pub shelf: shelf::Shelf,
+    /// Tracks of albums and artists being collected for Downloads.
+    pub gather: Option<gather::Gather>,
     pub input: TextEdit,
     pub provider: Option<String>,
     pub result: Option<ResultPage>,
@@ -296,6 +299,20 @@ pub fn is_catalog_url(value: &str) -> bool {
         .any(|part| matches!(part, "album" | "playlist" | "playlists" | "artist" | "interpreter"))
 }
 
+/// The page in a line of a catalog extension's output, without items it may not have.
+fn read_page(line: &str) -> Option<ResultPage> {
+    let mut data = serde_json::from_str::<serde_json::Value>(line.strip_prefix(protocol::PREFIX)?).ok()?;
+    if data["event"] != "catalog" {
+        return None;
+    }
+    let mut page = serde_json::from_value::<ResultPage>(data["page"].take()).ok()?;
+    let mut seen = BTreeSet::new();
+    page.items.retain(|item| !item.title.trim().is_empty() && valid_url(&item.url).is_some() && seen.insert(item.url.clone()));
+    page.items.truncate(250);
+    page.validate_sections();
+    Some(page)
+}
+
 impl Catalog {
     pub(crate) fn fixture_collection(&mut self, url: &str) {
         self.input = TextEdit::new(url);
@@ -320,6 +337,9 @@ impl Catalog {
     pub fn clear_for_removed(&mut self, id: &str) {
         if self.active_extension() == Some(id) {
             self.cancel();
+        }
+        if self.gather.as_ref().is_some_and(|gather| gather.provider() == id) {
+            self.gather = None;
         }
         if self.provider.as_deref() == Some(id) {
             self.clear_artwork_queue();
@@ -409,7 +429,7 @@ impl Catalog {
     }
 
     pub fn running_extension(&self, id: &str) -> bool {
-        self.active_extension() == Some(id)
+        self.active_extension() == Some(id) || self.gather.as_ref().is_some_and(|gather| gather.provider() == id)
     }
 
     pub fn active_extension(&self) -> Option<&str> {
@@ -489,19 +509,7 @@ impl Catalog {
         let Some(pending) = self.pending.as_mut().filter(|p| p.id == id) else { return };
         match event {
             JobEvent::Line(line) => {
-                if let Some(json) = line.strip_prefix(protocol::PREFIX)
-                    && let Ok(mut data) = serde_json::from_str::<serde_json::Value>(json)
-                    && data["event"] == "catalog"
-                    && let Ok(mut page) = serde_json::from_value::<ResultPage>(data["page"].take())
-                {
-                    let mut seen = BTreeSet::new();
-                    page.items.retain(|item| {
-                        !item.title.trim().is_empty()
-                            && valid_url(&item.url).is_some()
-                            && seen.insert(item.url.clone())
-                    });
-                    page.items.truncate(250);
-                    page.validate_sections();
+                if let Some(page) = read_page(&line) {
                     pending.result = Some(page);
                 } else if let Some(error) = protocol::error_line(&line) {
                     pending.error = Some(error);
@@ -717,10 +725,10 @@ impl App {
             self.catalog.error = Some("The catalog extension is unavailable.".into());
             return;
         };
-        let Some(program) = installed.executable() else {
+        if installed.executable().is_none() {
             self.catalog.error = Some("The catalog extension has no build for this computer.".into());
             return;
-        };
+        }
         self.catalog.cancel();
         self.catalog.error = None;
         self.catalog.last_failed = None;
@@ -737,53 +745,63 @@ impl App {
             self.catalog.request = None;
             self.catalog.selected.clear();
         }
-        let Some(link) = &self.link else { return };
-        let mut args = match &request.query {
+        let args = match &request.query {
             Query::Open(url) => vec!["--browse".into(), url.clone()],
             Query::Search(query) => vec!["--search".into(), query.clone()],
             Query::Home => vec!["--home".into()],
         };
-        if let Some(cursor_val) = &cursor {
-            args.extend(["--cursor".into(), cursor_val.clone()]);
-        }
-        let cwd = self.paths.data(&request.provider);
-        let browser = self.paths.browser();
-        let fill = Fill { file: "", url: "", output: "", data: &cwd.to_string_lossy(), browser: &browser.to_string_lossy() };
-        args.extend(self.catalog_option_args(&installed.manifest));
-        let env = self.settings.helpers.command_env(&self.paths, &installed.manifest, &fill);
         self.catalog.serial += 1;
         let id = self.catalog.serial;
-        let send = link.sender();
-        let process = JobHandle::detached();
+        let Ok(process) = self.run_catalog(&request.provider, args, cursor.as_deref(), move |event| Msg::Catalog(id, event)) else { return };
         self.catalog.pending = Some(Pending {
             id,
             request,
             cursor,
             append,
-            process: OwnedProcess(process.clone()),
+            process: OwnedProcess(process),
             result: None,
             error: None,
         });
+    }
+
+    /// Runs a catalog extension with `args`; `message` wraps its output for [`App::apply`].
+    fn run_catalog(&self, provider: &str, mut args: Vec<String>, cursor: Option<&str>, message: impl Fn(JobEvent) -> Msg + Clone + Send + Sync + 'static) -> Result<JobHandle, String> {
+        const UNAVAILABLE: &str = "The catalog extension is unavailable.";
+        let link = self.link.as_ref().ok_or(UNAVAILABLE)?;
+        let installed = self.catalog_providers().find(|p| p.manifest.id == provider).ok_or(UNAVAILABLE)?;
+        let program = installed.executable().ok_or("The catalog extension has no build for this computer.")?;
+        if let Some(cursor) = cursor {
+            args.extend(["--cursor".into(), cursor.to_owned()]);
+        }
+        let cwd = self.paths.data(provider);
+        let browser = self.paths.browser();
+        let fill = Fill { file: "", url: "", output: "", data: &cwd.to_string_lossy(), browser: &browser.to_string_lossy() };
+        args.extend(self.catalog_option_args(&installed.manifest));
+        let env = self.settings.helpers.command_env(&self.paths, &installed.manifest, &fill);
+        let send = link.sender();
+        let process = JobHandle::detached();
+        let started = process.clone();
         let spec = runner::Spec { program, args, env, cwd };
         std::thread::spawn(move || {
             let timed = process.clone();
-            let timeout_send = send.clone();
+            let (timeout_send, timeout_message) = (send.clone(), message.clone());
             let (done_tx, done_rx) = std::sync::mpsc::channel::<()>();
             let event_send = Arc::new(move |event| {
                 if matches!(event, JobEvent::Exit(_)) {
                     let _ = done_tx.send(());
                 }
-                send(Msg::Catalog(id, event));
+                send(message(event));
             });
             if let Err(error) = runner::spawn_into(process, spec, event_send.clone()) {
                 event_send(JobEvent::Exit(Err(error)));
                 return;
             }
             if done_rx.recv_timeout(CATALOG_TIMEOUT).is_err() && !timed.is_cancelled() {
-                timeout_send(Msg::Catalog(id, JobEvent::Line("Error: The catalog request timed out.".into())));
+                timeout_send(timeout_message(JobEvent::Line("Error: The catalog request timed out.".into())));
                 timed.cancel();
             }
         });
+        Ok(started)
     }
 
     pub fn retry_catalog(&mut self) {
@@ -792,30 +810,35 @@ impl App {
         }
     }
 
+    /// Moves everything selected to Downloads.
     pub fn prepare_catalog_tracks(&mut self) {
         let Some(result) = &self.catalog.result else { return };
-        let existing: BTreeSet<String> = self.url.text.split_whitespace().map(str::to_owned).collect();
-        let urls: Vec<_> = result
-            .items
-            .iter()
-            .filter(|item| item.kind == Kind::Track && self.catalog.selected.contains(&item.url))
-            .map(|item| item.url.as_str())
-            .filter(|url| !existing.contains(*url))
-            .collect();
-        let asked: Vec<String> = urls.iter().map(|url| (*url).to_owned()).collect();
-        let selected = urls.join(" ");
-        if self.ask_about_plex(&asked, false) {
+        let picked = result.items.iter().filter(|item| self.catalog.selected.contains(&item.url)).cloned().collect();
+        self.move_to_downloads(picked);
+    }
+
+    /// Puts tracks in the link box, after asking about those Plex has.
+    pub(crate) fn send_tracks(&mut self, tracks: Vec<Item>) {
+        if !self.ask_about_plex(&tracks, false) {
+            self.fill_downloads(tracks.into_iter().map(|item| item.url).collect());
+        }
+    }
+
+    pub(crate) fn fill_downloads(&mut self, urls: Vec<String>) {
+        self.catalog.selected.clear();
+        if urls.is_empty() {
             return;
         }
-        if !asked.is_empty() {
+        let mut links: Vec<&str> = self.url.text.split_whitespace().collect();
+        let mut known: BTreeSet<&str> = links.iter().copied().collect();
+        let before = links.len();
+        links.extend(urls.iter().map(String::as_str).filter(|url| known.insert(url)));
+        if links.len() > before {
+            let text = links.join(" ");
             self.batch_destination = None;
-            let draft = self.url.text.trim();
-            self.url = TextEdit::new(&if draft.is_empty() { selected } else { format!("{draft} {selected}") });
+            self.url = TextEdit::new(text);
         }
-        if !self.catalog.selected.is_empty() {
-            self.catalog.selected.clear();
-            self.page = Page::Downloads;
-        }
+        self.page = Page::Downloads;
     }
 
     pub fn request_catalog_artwork(&mut self, url: &str) {

@@ -140,6 +140,7 @@ pub enum As {
 pub struct Press {
     area: Response,
     control: Response,
+    pointer: Response,
     pressed: bool,
 }
 
@@ -152,6 +153,11 @@ impl Press {
     /// The part that takes the keyboard.
     pub fn control(&self) -> &Response {
         &self.control
+    }
+
+    /// The part that takes the pointer, for a context menu.
+    pub fn pointer(&self) -> &Response {
+        &self.pointer
     }
 }
 
@@ -181,16 +187,23 @@ impl<F: FnOnce(&mut Ui<'_>) -> Response> Widget for Drawn<F> {
 /// Draws `f` in `area` as one control named `label`. A container only answers to the pointer, so
 /// an unseen control over it takes Tab, Enter and Space, shows the focus ring and is read out.
 pub fn press<'a>(area: Container<'_, 'a>, what: As, radius: f32, label: impl Display, f: impl FnOnce(&mut Ui<'a>)) -> Press {
-    let ((control, pressed), area) = area.children_with_response(|ui| {
+    let ((control, pointer, pressed), area) = area.children_with_response(|ui| {
         f(ui);
         ui.key("control", |ui| control(ui, what, radius, label))
     });
     // The control covers the area once that has been laid out.
-    Press { area, control, pressed: pressed || area.clicked() }
+    Press { area, control, pointer, pressed: pressed || area.clicked() }
 }
 
-/// The unseen control of [`press`], and whether it was pressed.
-fn control(ui: &mut Ui<'_>, what: As, radius: f32, label: impl Display) -> (Response, bool) {
+/// An unseen area over what its container drew so far that answers a right click, for a context
+/// menu: containers do not themselves.
+pub fn right_click_area(ui: &mut Ui<'_>) -> Response {
+    ui.key("right-click", |ui| ui.add(Drawn(|ui: &mut Ui<'_>| ui.canvas(Sizing::FILL, Sizing::FILL).paint(|_| {}))).absolute().inset(0).tab_stop(false).response())
+}
+
+/// The unseen control of [`press`], the part of it that takes the pointer, and whether it was
+/// pressed.
+fn control(ui: &mut Ui<'_>, what: As, radius: f32, label: impl Display) -> (Response, Response, bool) {
     let (role, on) = match what {
         As::Button => (Role::Button, None),
         As::Link => (Role::Link, None),
@@ -237,7 +250,7 @@ fn control(ui: &mut Ui<'_>, what: As, radius: f32, label: impl Display) -> (Resp
         ui.request_repaint();
     }
     Group::add(what, Item { control: response, shield });
-    (response, pressed || target && matches!(what, As::Choice(false)))
+    (response, shield.unwrap_or(response), pressed || target && matches!(what, As::Choice(false)))
 }
 
 /// One control of a [`Group`], and the cover that has the focus after a press.

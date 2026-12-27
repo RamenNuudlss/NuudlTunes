@@ -478,7 +478,8 @@ impl App {
             self.warn(format!("No installed extension handles {host}."));
             return;
         };
-        if self.ask_about_plex(std::slice::from_ref(&url), true) {
+        let item = self.catalog.result.as_ref().and_then(|page| page.items.iter().find(|item| item.url == url)).cloned();
+        if item.is_some_and(|item| self.ask_about_plex(std::slice::from_ref(&item), true)) {
             return;
         }
         let picks = extension
@@ -664,6 +665,9 @@ impl App {
             self.checkpoint_queue();
             if self.queue_saving { return; }
             let Some(index) = self.next_startable() else { return };
+            if self.skip_if_in_plex(index) {
+                continue;
+            }
             let id = self.jobs[index].extension.manifest.id.clone();
             if self.settings.disabled.contains(&id) {
                 self.jobs[index].status=Status::Failed(format!("Enable {} to run this job.",self.jobs[index].extension.manifest.name));

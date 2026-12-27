@@ -47,8 +47,8 @@ pub struct ReviewItem {
 #[derive(Clone, Debug)]
 pub struct Review {
     pub items: Vec<ReviewItem>,
-    /// The other selected tracks, which Plex does not have.
-    pub others: usize,
+    /// Every track that was asked for, in order.
+    pub urls: Vec<String>,
     /// Queue straight away instead of filling the link box.
     pub quick: bool,
 }
@@ -313,13 +313,11 @@ impl App {
         }
     }
 
-    /// Asks about the tracks Plex already has among `urls`. False when there is nothing to ask.
-    pub(crate) fn ask_about_plex(&mut self, urls: &[String], quick: bool) -> bool {
-        let Some(page) = &self.catalog.result else { return false };
-        let items: Vec<ReviewItem> = page
-            .items
+    /// Asks about the tracks Plex already has. False when there is nothing to ask.
+    pub(crate) fn ask_about_plex(&mut self, tracks: &[crate::catalog::Item], quick: bool) -> bool {
+        let items: Vec<ReviewItem> = tracks
             .iter()
-            .filter(|item| item.kind == crate::catalog::Kind::Track && urls.contains(&item.url) && !self.plex.allows(&item.url))
+            .filter(|item| !self.plex.allows(&item.url))
             .filter_map(|item| {
                 let found = self.plex.find(&item.url, &item.title, &item.detail)?;
                 Some(ReviewItem {
@@ -335,49 +333,62 @@ impl App {
         if items.is_empty() {
             return false;
         }
-        self.plex.review = Some(Review { others: urls.len().saturating_sub(items.len()), items, quick });
+        self.plex.review = Some(Review { urls: tracks.iter().map(|item| item.url.clone()).collect(), items, quick });
         true
     }
 
     /// Goes on with the tracks Plex does not have and those ticked in the dialog.
     pub fn finish_plex_review(&mut self) {
         let Some(review) = self.plex.review.take() else { return };
-        let mut skipped = 0;
-        for item in &review.items {
-            if item.include {
-                self.plex.allow(&item.url);
-            } else {
-                self.catalog.selected.remove(&item.url);
-                skipped += 1;
-            }
+        let (included, skipped): (Vec<_>, Vec<_>) = review.items.into_iter().partition(|item| item.include);
+        for item in &included {
+            self.plex.allow(&item.url);
         }
         if review.quick {
-            for item in review.items.into_iter().filter(|item| item.include) {
+            for item in included {
                 self.quick_queue_catalog_track(item.url, item.title);
             }
             return;
         }
-        self.prepare_catalog_tracks();
-        if skipped > 0 {
-            self.success(format!("Skipped {skipped} track{} you already have.", if skipped == 1 { "" } else { "s" }));
+        let left_out: BTreeSet<String> = skipped.into_iter().map(|item| item.url).collect();
+        self.fill_downloads(review.urls.into_iter().filter(|url| !left_out.contains(url)).collect());
+        if !left_out.is_empty() {
+            self.success(format!("Skipped {} track{} you already have.", left_out.len(), if left_out.len() == 1 { "" } else { "s" }));
         }
+    }
+
+    /// What to say about a job whose song Plex has, unless the user wants it anyway.
+    fn plex_objection(&self, job: &Job) -> Option<String> {
+        if !self.plex.connected() || job.is_lookup() || job.control.plex_allowed {
+            return None;
+        }
+        let album = job.album.as_deref().unwrap_or_default();
+        let duration = job.control.recording.duration_ms.unwrap_or_default();
+        let found = self.plex.index.find(job.title.as_deref()?, job.artist.as_deref()?, album, duration)?;
+        Some(match found.level {
+            Level::Same => format!("You already have {}.", found.track.describe()),
+            Level::Close => format!("This may be another version of {}.", found.track.describe()),
+        })
+    }
+
+    /// Skips a waiting download that is already known to be in Plex, such as a retried one.
+    pub(crate) fn skip_if_in_plex(&mut self, index: usize) -> bool {
+        let Some(message) = self.plex_objection(&self.jobs[index]) else { return false };
+        let job = &mut self.jobs[index];
+        job.log.push(format!("Not started: {message}"));
+        job.control.plex_skip = Some(message);
+        job.status = Status::Cancelled;
+        true
     }
 
     /// Stops a download whose metadata just showed that Plex has the song. Pasted links have no
     /// title until then.
     pub(crate) fn stop_if_in_plex(&mut self, index: usize) {
-        let job = &mut self.jobs[index];
-        if !self.plex.connected() || job.is_lookup() || job.control.plex_allowed || job.cancelling || job.status != Status::Running {
+        if self.jobs[index].cancelling || self.jobs[index].status != Status::Running {
             return;
         }
-        let (Some(title), Some(artist)) = (&job.title, &job.artist) else { return };
-        let album = job.album.as_deref().unwrap_or_default();
-        let duration = job.control.recording.duration_ms.unwrap_or_default();
-        let Some(found) = self.plex.index.find(title, artist, album, duration) else { return };
-        let message = match found.level {
-            Level::Same => format!("You already have {}.", found.track.describe()),
-            Level::Close => format!("This may be another version of {}.", found.track.describe()),
-        };
+        let Some(message) = self.plex_objection(&self.jobs[index]) else { return };
+        let job = &mut self.jobs[index];
         job.log.push(format!("Stopped before downloading: {message}"));
         job.control.plex_skip = Some(message);
         job.cancelling = true;

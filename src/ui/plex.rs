@@ -153,7 +153,7 @@ fn review(s: &mut App, ui: &mut Ui<'_>) {
     ui.dialog(KEY).title("Already in Plex?").children(|ui| {
         let Some(review) = &mut s.plex.review else { return };
         let p = pal();
-        let others = review.others;
+        let others = review.urls.len().saturating_sub(review.items.len());
         ui.column().w_fill().gap(12).children(|ui| {
             ui.text("Tick the tracks you want to download anyway. The rest are skipped.").text_sm().text_color(p.text_muted);
             ui.scroll().w_fill().max_h(320).children(|ui| {

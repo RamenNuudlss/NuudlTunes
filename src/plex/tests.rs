@@ -193,3 +193,15 @@ fn a_new_download_counts_until_plex_has_it() {
     assert!(found.track.local);
     assert_eq!(app.plex.index.len(), 0);
 }
+
+#[test]
+fn a_retried_download_is_checked_before_it_starts() {
+    let mut app = App::default();
+    fixtures::plex_skipped(&mut app);
+    let job = &mut app.jobs[0];
+    (job.status, job.control.plex_skip) = (Status::Queued, None);
+    assert!(app.skip_if_in_plex(0));
+    assert!(app.jobs[0].status == Status::Cancelled && app.jobs[0].control.plex_skip.is_some());
+    app.jobs[0].control.plex_allowed = true;
+    assert!(!app.skip_if_in_plex(0));
+}
