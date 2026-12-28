@@ -235,7 +235,7 @@ impl App {
     pub fn reset_appearance_settings(&mut self) {
         self.settings.theme = Theme::default();
         self.settings.theme_preset = ThemePreset::default();
-        self.settings.intro_always = false;
+        self.settings.intro_always = store::Settings::default().intro_always;
         self.save_settings();
     }
 

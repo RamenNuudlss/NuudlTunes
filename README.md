@@ -124,7 +124,7 @@ After that it only stops for what it can't decide: links that may be to differen
 - A new look with big album art, tabs across the top and a noodle for a progress bar.
 - The queue shows names and covers instead of links, and long queues stay fast.
 - Seven styles, six of them in light and dark: Black Garlic, Shoyu, Spicy Miso, Tonkotsu, Nori, Narutomaki and Shio.
-- An opening animation, which is the one at the top of this page. It plays at the first start, or at every start if you like it.
+- An opening animation, which is the one at the top of this page. It plays at every start. Click to skip it, or turn it off under **Settings > Appearance**.
 
 <br clear="left">
 

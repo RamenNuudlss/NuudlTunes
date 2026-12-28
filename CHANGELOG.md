@@ -2,6 +2,10 @@
 
 The section of a version is shown in the app when it offers the update.
 
+## 1.7.1
+
+- The opening animation plays at every start; click to skip it, or turn Opening Animation at Every Start off in Settings > Appearance
+
 ## 1.7.0
 
 - When no link leads to a song, it is searched for by title and artist on Tidal, Deezer, Qobuz and Amazon Music, and taken only if both match

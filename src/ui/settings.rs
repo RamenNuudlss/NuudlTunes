@@ -492,7 +492,7 @@ fn lyrics_row(s: &App, ui: &mut Ui<'_>, out: &mut Vec<Intent>) {
 fn appearance(s: &App, ui: &mut Ui<'_>, out: &mut Vec<Intent>) {
     let p = pal();
     let defaults = store::Settings::default();
-    let changed = s.settings.theme != defaults.theme || s.settings.theme_preset != defaults.theme_preset || s.settings.intro_always;
+    let changed = s.settings.theme != defaults.theme || s.settings.theme_preset != defaults.theme_preset || s.settings.intro_always != defaults.intro_always;
     let mut reset = false;
     section(
         ui,

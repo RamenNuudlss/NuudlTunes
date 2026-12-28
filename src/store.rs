@@ -269,7 +269,7 @@ impl Default for Settings {
             speed_limit: 0,
             volume: DEFAULT_VOLUME,
             resolver_failover: true, downloader_failover: false, destination_services: Vec::new(), force_destination: false, retry_limit: 3, job_timeout_seconds: 900, theme: Theme::System,
-            theme_preset: ThemePreset::default(), intro: Default::default(), intro_always: false, update_seen: String::new(), quality: None, preferred: BTreeMap::new(), options: BTreeMap::new(),
+            theme_preset: ThemePreset::default(), intro: Default::default(), intro_always: true, update_seen: String::new(), quality: None, preferred: BTreeMap::new(), options: BTreeMap::new(),
         }
     }
 }
@@ -341,7 +341,8 @@ pub fn load_settings(paths: &Paths) -> Settings {
         theme: Theme::ALL.into_iter().find(|t| json["theme"].as_str() == Some(t.key())).unwrap_or_default(),
         theme_preset: json["theme_preset"].as_str().map(ThemePreset::from_key).unwrap_or_default(),
         intro: json["intro"].as_str().map(crate::ui::intro::Played::from_key).unwrap_or_default(),
-        intro_always: json["intro_always"].as_bool().unwrap_or_default(),
+        // Until 1.7.0 this was `intro_always` and off, which nobody had to have chosen.
+        intro_always: json["intro_every_start"].as_bool().unwrap_or(true),
         quality: serde_json::from_value(json["quality"].clone()).unwrap_or_default(),
         update_seen: json["update_seen"].as_str().unwrap_or_default().to_owned(),
         preferred: map("preferred"),
@@ -379,7 +380,7 @@ pub fn save_settings(paths: &Paths, settings: &Settings) -> Result<(), String> {
             "theme": settings.theme.key(),
             "theme_preset": settings.theme_preset.key(),
             "intro": settings.intro.key(),
-            "intro_always": settings.intro_always,
+            "intro_every_start": settings.intro_always,
             "update_seen": settings.update_seen,
             "quality": settings.quality,
             "preferred": settings.preferred,

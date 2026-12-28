@@ -1,4 +1,4 @@
-//! The opening of the first start: a noodle comes in as a sound wave, rolls itself up into the
+//! The opening of the app: a noodle comes in as a sound wave, rolls itself up into the
 //! swirl of the fish cake, which rolls aside for the name, and both take their place in the top
 //! bar as a noodle's edge uncovers the window. Until that is in front, the noodle plays on. A click,
 //! Escape, Enter or Space skips it.
@@ -157,7 +157,7 @@ impl Intro {
     }
 }
 
-/// Has the opening play, if this is the first start or the user wants it at every one.
+/// Has the opening play, unless the user wants it only once and has seen it.
 pub fn start(s: &mut App) {
     // In the user's colours, which are read again with everything else.
     let settings = crate::store::load_settings(&s.paths);
@@ -592,10 +592,13 @@ mod tests {
         start(&mut app);
         assert!(app.shell.opening());
         for (saved, plays) in [
-            (r#"{"intro":"through"}"#, false),
-            (r#"{"intro":"skipped"}"#, false),
-            (r#"{"intro":"unseen"}"#, true),
-            (r#"{"intro":"through","intro_always":true}"#, true),
+            (r#"{"intro":"through"}"#, true),
+            (r#"{"intro":"through","intro_every_start":true}"#, true),
+            (r#"{"intro":"through","intro_every_start":false}"#, false),
+            (r#"{"intro":"skipped","intro_every_start":false}"#, false),
+            (r#"{"intro":"unseen","intro_every_start":false}"#, true),
+            // As 1.7.0 has it, where it was off unless one turned it on.
+            (r#"{"intro":"through","intro_always":false}"#, true),
             // As 1.5.0 has it, which counted what nobody saw.
             (r#"{"theme":"light","intro_seen":true}"#, true),
         ] {
