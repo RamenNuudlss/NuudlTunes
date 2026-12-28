@@ -93,7 +93,7 @@ jobs:
           echo "APPIMAGETOOL=$RUNNER_TEMP/appimagetool" >> "$GITHUB_ENV"
       - name: Test the updater on this system
         run: cargo test --locked updates::tests
-      - name: Run a queue in a minimized window
+      - name: Run a queue in a minimized and in a closed window
         if: runner.os == 'Windows'
         env:
           NUUDLTUNES_HOME: ${{ runner.temp }}/minimized

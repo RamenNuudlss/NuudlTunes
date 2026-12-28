@@ -73,6 +73,25 @@ fn closing_with_active_downloads_asks_first() {
 }
 
 #[test]
+fn closing_with_active_downloads_can_leave_them_running() {
+    let mut harness = harness(fixtures::queue);
+    assert!(!close_request(&mut harness.app));
+    harness.frame();
+    harness.advance(Duration::from_millis(500));
+    harness.click(Role::Button, "Run in Background");
+    harness.advance(Duration::from_millis(500));
+    assert_eq!(harness.app.confirm_action, None);
+    assert!(harness.app.shell.hide);
+    // Not with a queue that could not be saved.
+    harness.app.queue_error = Some("disk full".into());
+    harness.app.confirm_action = Some(ConfirmAction::Exit);
+    harness.frame();
+    harness.advance(Duration::from_millis(500));
+    assert!(harness.find(Role::Button, "Save and Exit").is_some());
+    assert!(harness.find(Role::Button, "Run in Background").is_none());
+}
+
+#[test]
 fn the_window_closes_when_idle() {
     let mut harness = harness(fixtures::home);
     assert!(close_request(&mut harness.app));

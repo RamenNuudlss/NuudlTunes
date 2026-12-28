@@ -1,6 +1,7 @@
 //! `--check-minimized`, in development builds: opens the real window, minimizes it and has a queue
-//! run to its end meanwhile. The release workflow runs it on Windows, where a minimized window
-//! draws no frames, so nothing headless can tell.
+//! run to its end meanwhile, then again with the window closed to the tray, and brings it back. The
+//! release workflow runs it on Windows, where such a window draws no frames, so nothing headless
+//! can tell.
 
 use crate::app::App;
 use crate::extensions::platform;
@@ -18,6 +19,11 @@ enum Phase {
     Opening,
     Minimizing(Instant),
     Away { frames: usize },
+    /// The setting is on and the icon comes with the next update.
+    Settled,
+    Closing,
+    Hidden { frames: usize },
+    Back(Instant),
     Done,
 }
 
@@ -34,6 +40,10 @@ impl cpui::App for Check {
     fn ui(&mut self, ui: &mut Ui<'_>) {
         self.frames += 1;
         self.app.ui(ui);
+    }
+
+    fn close_requested(&mut self, window: Window) -> bool {
+        self.app.close_requested(window)
     }
 
     fn update(&mut self, app: &mut AppControl<'_>) {
@@ -62,6 +72,44 @@ impl cpui::App for Check {
             }
             Phase::Away { frames } if self.app.jobs.iter().all(|job| matches!(job.status, Status::Failed(_))) => {
                 println!("minimized: {}, frames meanwhile: {}, jobs run: {}", app.is_window_minimized(Window::MAIN), self.frames - frames, self.app.jobs.len());
+                app.focus_window(Window::MAIN);
+                self.app.jobs.clear();
+                self.app.set_background(true);
+                self.phase = Phase::Settled;
+                app.waker().wake();
+            }
+            Phase::Settled => {
+                if !self.app.settings.background {
+                    println!("tray: none here");
+                    // The runner's Windows has one, as every Windows has.
+                    if cfg!(windows) {
+                        std::process::exit(1);
+                    }
+                    self.phase = Phase::Done;
+                    app.quit();
+                    return;
+                }
+                // As the button that closes the window does.
+                app.request_close(Window::MAIN);
+                self.phase = Phase::Closing;
+            }
+            Phase::Closing if !app.is_window_visible(Window::MAIN) => {
+                self.queue();
+                self.phase = Phase::Hidden { frames: self.frames };
+                cpui::App::update(&mut self.app, app);
+            }
+            Phase::Hidden { frames } if self.app.jobs.iter().all(|job| matches!(job.status, Status::Failed(_))) => {
+                println!("hidden: {}, frames meanwhile: {}, jobs run: {}", !app.is_window_visible(Window::MAIN), self.frames - frames, self.app.jobs.len());
+                // As a second launch does; it is this program without the option.
+                let program = std::env::current_exe().and_then(|path| std::process::Command::new(path).spawn());
+                if let Err(error) = program {
+                    eprintln!("The second launch did not start: {error}");
+                    std::process::exit(1);
+                }
+                self.phase = Phase::Back(Instant::now());
+            }
+            Phase::Back(since) if app.is_window_visible(Window::MAIN) => {
+                println!("back after {} ms", since.elapsed().as_millis());
                 self.phase = Phase::Done;
                 app.quit();
             }
@@ -87,11 +135,17 @@ impl Check {
 
 pub fn run() {
     std::thread::spawn(|| {
-        std::thread::sleep(Duration::from_secs(60));
-        eprintln!("The queue did not finish while the window was minimized.");
+        std::thread::sleep(Duration::from_secs(90));
+        eprintln!("The queue did not finish while the window was away, or the window did not come back.");
         std::process::exit(1);
     });
-    let check = Check { app: App::default(), frames: 0, phase: Phase::Opening, nudge: Arc::new(AtomicBool::new(true)), nudging: false };
+    let mut app = App::default();
+    let Some(claim) = crate::ui::tray::Claim::take() else {
+        eprintln!("NuudlTunes runs already.");
+        std::process::exit(1);
+    };
+    claim.hold(&mut app);
+    let check = Check { app, frames: 0, phase: Phase::Opening, nudge: Arc::new(AtomicBool::new(true)), nudging: false };
     if let Err(error) = cpui::run(crate::options(), check) {
         eprintln!("The window did not open: {error}");
         std::process::exit(1);

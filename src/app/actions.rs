@@ -294,6 +294,11 @@ impl App {
         self.save_settings();
     }
 
+    pub fn set_background(&mut self, enabled: bool) {
+        self.settings.background = enabled;
+        self.save_settings();
+    }
+
     pub fn set_resolver_failover(&mut self, enabled: bool) {
         self.settings.resolver_failover = enabled;
         self.save_settings();
@@ -308,6 +313,7 @@ impl App {
         let defaults = store::Settings::default();
         self.settings.max_concurrent_jobs = defaults.max_concurrent_jobs;
         self.settings.resume_queue_on_start = defaults.resume_queue_on_start;
+        self.settings.background = defaults.background;
         self.settings.resolver_failover = defaults.resolver_failover;
         self.settings.downloader_failover = defaults.downloader_failover;
         self.settings.retry_limit = defaults.retry_limit;

@@ -114,6 +114,20 @@ fn overlap(a: Rect, b: Rect) -> bool {
 }
 
 #[test]
+fn running_in_the_background_is_a_choice() {
+    let mut harness = section(fixtures::settings, "queue");
+    let root = tempfile::tempdir().unwrap();
+    connect(&mut harness, root.path());
+    let name = "Keep Running in the Background";
+    assert!(!harness.app.settings.background && !is_on(&harness, name));
+    click_key(&mut harness, "background");
+    assert!(harness.app.settings.background && is_on(&harness, name));
+    assert_saved(&mut harness, "running in the background");
+    click_key(&mut harness, "reset-queue");
+    assert!(!harness.app.settings.background && !is_on(&harness, name));
+}
+
+#[test]
 fn a_restored_queue_starts_by_itself_only_when_chosen() {
     let mut harness = section(fixtures::settings, "queue");
     let name = "Start Restored Queue Automatically";
@@ -744,6 +758,7 @@ fn every_change_of_a_section_offers_its_reset_and_is_taken_back() {
         ("queue", "reset-queue", &[
             |s| s.max_concurrent_jobs = 2,
             |s| s.resume_queue_on_start = true,
+            |s| s.background = true,
             |s| s.resolver_failover = false,
             |s| s.downloader_failover = true,
             |s| s.retry_limit = 5,

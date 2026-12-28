@@ -231,6 +231,8 @@ pub struct Settings {
     /// The player's volume, 0 to 1.
     pub volume: f32,
     pub resume_queue_on_start: bool,
+    /// Closing the window hides it in the tray instead of ending the app.
+    pub background: bool,
     pub resolver_failover: bool,
     pub downloader_failover: bool,
     pub destination_services: Vec<String>,
@@ -258,7 +260,7 @@ impl Default for Settings {
             saved: Default::default(),
             verifier: Default::default(),
             disabled: Default::default(), stats: Default::default(),
-            max_concurrent_jobs: DEFAULT_MAX_CONCURRENT_JOBS, resume_queue_on_start: false,
+            max_concurrent_jobs: DEFAULT_MAX_CONCURRENT_JOBS, resume_queue_on_start: false, background: false,
             speed_limit: 0,
             volume: DEFAULT_VOLUME,
             resolver_failover: true, downloader_failover: false, destination_services: Vec::new(), force_destination: false, retry_limit: 3, job_timeout_seconds: 900, theme: Theme::System,
@@ -309,6 +311,7 @@ pub fn load_settings(paths: &Paths) -> Settings {
         disabled: serde_json::from_value(json["disabled"].clone()).unwrap_or_default(),
         stats: serde_json::from_value(json["stats"].clone()).unwrap_or_default(),
         resume_queue_on_start: json["resume_queue_on_start"].as_bool().unwrap_or_default(),
+        background: json["background"].as_bool().unwrap_or_default(),
         resolver_failover: json["resolver_failover"].as_bool().unwrap_or(true),
         downloader_failover: json["downloader_failover"].as_bool().unwrap_or(false),
         destination_services: json["destination_services"].as_array().map(|values| {
@@ -357,6 +360,7 @@ pub fn save_settings(paths: &Paths, settings: &Settings) -> Result<(), String> {
             "speed_limit": settings.speed_limit,
             "volume": settings.volume,
             "resume_queue_on_start": settings.resume_queue_on_start,
+            "background": settings.background,
             "resolver_failover": settings.resolver_failover,
             "downloader_failover": settings.downloader_failover,
             "destination_services": settings.destination_services,

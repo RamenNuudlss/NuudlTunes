@@ -40,6 +40,10 @@ NuudlTunes downloads nothing by itself. It uses the same `.fext` extension packa
 - One choice on Downloads for everything new: Best Available, Hi-Res Only or CD, whichever extension ends up with the song.
 - Click the quality of a song in the queue to change it, or **Change Quality** for all that wait.
 
+**In the background**
+- Turn on **Keep Running in the Background** under **Settings > Queue**, and closing the window leaves NuudlTunes in the tray by the clock, still downloading.
+- Click its icon to open it again, or right-click it to pause the queue or quit.
+
 **Artists you follow**
 - Follow an artist and new releases are collected for you while the app is open.
 - The **Artists** page lists everyone you follow, with downloading new releases on or off for each of them. It is off until you turn it on.

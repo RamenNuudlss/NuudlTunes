@@ -429,13 +429,18 @@ fn main() {
     if args.iter().any(|arg| !arg.starts_with("-psn_")) {
         fail(format!("nothing to do with {}\n{usage}", args.join(" ")));
     }
+    // A second launch brings up the window of the first.
+    let Some(claim) = ui::tray::Claim::take() else { return };
     if let Err(error) = store::adopt_flacora(&store::Paths::detect()) {
         eprintln!("Flacora's settings could not be brought over: {error}");
     }
-    if let Err(error) = cpui::run(options(), App::default()) {
+    let mut app = App::default();
+    claim.hold(&mut app);
+    if let Err(error) = cpui::run(options(), app) {
         eprintln!("NuudlTunes could not start: {error}");
         std::process::exit(1);
     }
+    // The new version could not start as long as this one had its place, which went with `app`.
     updates::restart_if_asked();
 }
 

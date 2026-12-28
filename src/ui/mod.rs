@@ -17,6 +17,7 @@ mod now_playing;
 mod plex;
 mod update;
 mod traffic_lights;
+pub mod tray;
 
 use crate::app::{App, ConfirmAction, NotificationKind, Page, Step};
 use crate::compat::{self, DialogKind, Effect, FileDialogOptions, Tx};
@@ -82,6 +83,13 @@ pub struct Shell {
     alarm: Option<background::Alarm>,
     /// What was asked of the window between frames.
     effects: Vec<Effect>,
+    tray: Option<tray::Tray>,
+    /// Whether to hide the window with the next update.
+    hide: bool,
+    /// Whether the window is hidden and only the icon in the tray shows.
+    hidden: bool,
+    /// Hears of further launches; not in headless runs.
+    instance: Option<cpui_desktop::SingleInstance>,
 }
 
 impl Shell {
@@ -128,7 +136,7 @@ impl cpui::App for App {
     }
 
     fn close_requested(&mut self, _window: cpui::Window) -> bool {
-        close_request(self)
+        tray::close_requested(self)
     }
 }
 
@@ -792,29 +800,44 @@ fn drop_overlay(ui: &mut Ui<'_>, glyph: Lucide, title: &str, detail: &str) {
 }
 
 fn exit_dialog(s: &mut App, ui: &mut Ui<'_>, tx: &mut Tx) {
+    const KEY: &str = "exit";
     let open = s.confirm_action == Some(ConfirmAction::Exit);
-    match kit::confirm(
-        ui,
-        "exit",
-        open,
-        "Save queue and exit?",
-        "Unfinished work will stay in the queue. Transfers stop when the app exits; extensions without checkpoint support restart their transfer when retried.",
-        "Keep App Open",
-        "Save and Exit",
-        false,
-    ) {
-        Some(true) => {
-            s.confirm_action = None;
-            if s.link.is_none() {
-                return;
-            }
-            match s.save_queue_before_exit() {
-                Ok(()) => tx.close_window(),
-                Err(error) => s.error(format!("Could not save the queue: {error}")),
-            }
+    kit::sync_dialog(ui, KEY, open);
+    // A queue that cannot be saved is not to be left out of sight.
+    let hides = s.queue_error.is_none();
+    let (mut stay, mut exit, mut hide) = (false, false, false);
+    let (title, detail) = if hides {
+        ("NuudlTunes isn't done yet", "It can go on in the background, in the tray by the clock. If you exit, unfinished downloads stay in the queue, and some start over.")
+    } else {
+        ("Save queue and exit?", "Unfinished downloads stay in the queue, and some start over.")
+    };
+    ui.dialog(KEY).title(title).children(|ui| {
+        ui.column().w_fill().gap(16).children(|ui| {
+            ui.text(detail).w_fill().text_sm().text_color(pal().text_muted);
+            ui.row().w_fill().gap(8).justify_end().children(|ui| {
+                stay = kit::button(ui, "exit-stay", "Keep App Open", None, Variant::Outline).clicked();
+                exit = kit::button(ui, "exit-save", "Save and Exit", None, if hides { Variant::Outline } else { Variant::Primary }).clicked();
+                hide = hides && kit::button(ui, "exit-hide", "Run in Background", None, Variant::Primary).clicked();
+            });
+        });
+    });
+    if !open {
+        return;
+    }
+    if exit {
+        s.confirm_action = None;
+        if s.link.is_none() {
+            return;
         }
-        Some(false) => s.confirm_action = None,
-        None => {}
+        match s.save_queue_before_exit() {
+            Ok(()) => tx.close_window(),
+            Err(error) => s.error(format!("Could not save the queue: {error}")),
+        }
+    } else if hide {
+        s.confirm_action = None;
+        tray::hide(s);
+    } else if stay || ui.dialog_dismissed(KEY) {
+        s.confirm_action = None;
     }
 }
 

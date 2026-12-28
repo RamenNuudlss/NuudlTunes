@@ -63,6 +63,7 @@ enum Intent {
     InstallHelper(Helper),
     Concurrency(usize),
     QueueStartup(bool),
+    Background(bool),
     Destination(Option<&'static Service>),
     Fallback(&'static Service),
     ForceDestination,
@@ -153,6 +154,10 @@ fn apply(s: &mut App, tx: &mut Tx, intent: Intent) {
         Intent::InstallHelper(helper) => s.install_helper(helper),
         Intent::Concurrency(n) => s.set_max_concurrent_jobs(n),
         Intent::QueueStartup(on) => s.set_resume_queue_on_start(on),
+        Intent::Background(on) => {
+            s.set_background(on);
+            super::tray::wake(s);
+        }
         Intent::Destination(service) => s.set_destination(service),
         Intent::Fallback(service) => s.toggle_destination_fallback(service),
         Intent::ForceDestination => s.toggle_force_destination(),
@@ -733,6 +738,7 @@ fn queue(s: &App, ui: &mut Ui<'_>, out: &mut Vec<Intent>) {
     let st = &s.settings;
     let changed = st.max_concurrent_jobs != d.max_concurrent_jobs
         || st.resume_queue_on_start
+        || st.background
         || st.resolver_failover != d.resolver_failover
         || st.retry_limit != d.retry_limit
         || st.job_timeout_seconds != d.job_timeout_seconds
@@ -768,6 +774,12 @@ fn queue(s: &App, ui: &mut Ui<'_>, out: &mut Vec<Intent>) {
                     }
                 },
             );
+            kit::separator(ui);
+            setting(ui, "setting-background", "Keep Running in the Background", "Closing the window leaves NuudlTunes in the tray by the clock, still downloading.", |ui| {
+                if switch(ui, "background", "Keep Running in the Background", st.background) {
+                    out.push(Intent::Background(!st.background));
+                }
+            });
             kit::separator(ui);
             setting(
                 ui,

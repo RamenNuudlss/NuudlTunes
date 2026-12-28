@@ -1,5 +1,5 @@
 //! What goes on without the window: downloads, retries, schedules, imports and the player's next
-//! track. Windows draws no frames for a minimized window, so none of it may wait for one.
+//! track. Windows draws no frames for a minimized or hidden window, so none of it may wait for one.
 
 use super::{Shell, clock};
 use crate::app::App;
@@ -46,7 +46,9 @@ pub(super) fn update(s: &mut App, app: &mut AppControl<'_>) {
             effect => s.shell.effects.push(effect),
         }
     }
-    let spare = if app.is_window_minimized(Window::MAIN) { Duration::ZERO } else { SPARE };
+    super::tray::update(s, app);
+    let unseen = app.is_window_minimized(Window::MAIN) || !app.is_window_visible(Window::MAIN);
+    let spare = if unseen { Duration::ZERO } else { SPARE };
     s.shell.ring_at(tx.wake, now, spare);
 }
 

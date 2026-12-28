@@ -848,6 +848,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "cpui-desktop"
+version = "0.4.3"
+source = "git+https://github.com/DEEIX-AI/cpui?rev=19c602dc654202816065bfb40c6338cb064e9786#19c602dc654202816065bfb40c6338cb064e9786"
+dependencies = [
+ "async-channel",
+ "cpui",
+ "futures-lite",
+ "libc",
+ "objc2 0.6.5",
+ "windows 0.62.2",
+ "x11rb",
+ "zbus 5.19.0",
+]
+
+[[package]]
 name = "cpui-icons"
 version = "0.4.3"
 source = "git+https://github.com/DEEIX-AI/cpui?rev=19c602dc654202816065bfb40c6338cb064e9786#19c602dc654202816065bfb40c6338cb064e9786"
@@ -2261,12 +2276,13 @@ dependencies = [
 
 [[package]]
 name = "nuudltunes"
-version = "1.3.1"
+version = "1.4.0"
 dependencies = [
  "aes-gcm",
  "block2 0.6.2",
  "chrono",
  "cpui",
+ "cpui-desktop",
  "cpui-test",
  "ebur128",
  "flate2",

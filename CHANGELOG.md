@@ -2,6 +2,13 @@
 
 The section of a version is shown in the app when it offers the update.
 
+## 1.4.0
+
+- Run in the background: turn on Keep Running in the Background in Settings > Queue, and closing the window leaves NuudlTunes in the tray by the clock, still downloading
+- Closing the window while songs are downloading now offers the same for once, with Run in Background
+- The tray icon tells how many songs are done; click it to open the window, or right-click it to pause the queue or quit
+- Starting NuudlTunes again brings up the window that is already there
+
 ## 1.3.1
 
 - Downloads go on while the window is minimized; before, the next song waited until the window was opened again
