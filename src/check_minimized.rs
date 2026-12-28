@@ -133,6 +133,8 @@ impl Check {
         extension.dir = self.app.paths.root.clone();
         extension.manifest.executable.insert(platform().into(), "none".into());
         self.app.installed = vec![extension];
+        // They are to end, not to be tried for days.
+        self.app.settings.keep_trying = false;
         self.app.settings.retry_limit = 0;
         self.app.automation.start = Some(now() + 3);
         for n in 0..JOBS {
