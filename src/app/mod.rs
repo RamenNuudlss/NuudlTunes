@@ -310,6 +310,7 @@ pub struct App {
     pub queue_loading: bool,
     pub queue_error: Option<String>,
     pub(crate) provider_cooldowns: BTreeMap<String, u64>,
+    pub outages: crate::fallback::Outages,
     /// Decoded covers by cached file path.
     pub images: BTreeMap<String, Image>,
     pub(crate) image_order: VecDeque<String>,
@@ -434,6 +435,7 @@ impl Default for App {
             queue_loading: false,
             queue_error: None,
             provider_cooldowns: BTreeMap::new(),
+            outages: Default::default(),
             images: BTreeMap::new(),
             image_order: VecDeque::new(),
             image_cache: None,

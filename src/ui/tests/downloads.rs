@@ -539,7 +539,7 @@ fn a_failed_download_is_announced_to_screen_readers() {
 fn waiting_retries_can_be_cancelled_without_restarting_when_the_timer_expires() {
     let mut harness = harness(fixtures::queue_retrying);
     key_rect(&mut harness, "queue-filter-retrying");
-    let left = harness.all(Role::Label).iter().find_map(|label| label.name()?.strip_prefix("Retry in ")?.strip_suffix('s')?.parse::<u64>().ok());
+    let left = harness.all(Role::Label).iter().find_map(|label| label.name()?.strip_prefix("Retry in ")?.strip_suffix(" s")?.parse::<u64>().ok());
     assert!(left.is_some_and(|left| (1..=45).contains(&left)), "the row counts down: {left:?}");
     assert!(shows(&harness, "The service asked to retry later · Attempt 1 of 3"));
     click_key(&mut harness, "cancel-1");
@@ -548,6 +548,21 @@ fn waiting_retries_can_be_cancelled_without_restarting_when_the_timer_expires() 
     assert_eq!(harness.app.jobs[0].status, Status::Cancelled);
     assert!(!shows(&harness, "Retry in"));
     assert!(!has_key(&mut harness, "queue-filter-retrying") && has_key(&mut harness, "queue-filter-cancelled"));
+}
+
+#[test]
+fn songs_that_wait_for_a_server_say_so_and_can_be_tried_now() {
+    let mut harness = harness(fixtures::queue_waiting);
+    assert!(shows(&harness, "Tidal Isn't Answering"));
+    assert!(harness.all(Role::Label).iter().any(|label| label.name().is_some_and(|text| text.contains("songs wait and will go on without you. The next try is in 4"))));
+    assert!(shows(&harness, "Audio asset failed (HTTP 502 Bad Gateway)"));
+    click_key(&mut harness, "try-now");
+    assert!(harness.app.jobs.iter().all(|job| job.status != Status::WaitingRetry));
+    assert!(!has_key(&mut harness, "try-now"));
+    // A paused queue has its own say.
+    let mut harness = super::support::harness(fixtures::queue_waiting);
+    harness.app.queue_paused = true;
+    assert!(!has_key(&mut harness, "try-now"));
 }
 
 #[test]

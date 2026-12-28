@@ -31,6 +31,38 @@ enum Act {
     ChooseAll(&'static Service),
 }
 
+/// Which servers are down, how many songs wait and when they go on.
+fn servers(s: &mut App, ui: &mut Ui<'_>) {
+    if !s.settings.keep_trying || s.queue_paused {
+        return;
+    }
+    let (songs, next) = s.waiting_for_servers();
+    if songs == 0 {
+        return;
+    }
+    let down: Vec<(String, String)> = s.outages.down().map(|outage| (outage.service.map_or(outage.extension.clone(), |service| service.name.to_owned()), outage.extension.clone())).collect();
+    let count = if songs == 1 { "1 song waits".to_owned() } else { format!("{songs} songs wait") };
+    let when = next.map_or(String::new(), |next| format!(" The next try is in {}.", crate::fallback::span(next.saturating_sub(crate::jobs::now()).max(1))));
+    let (tone, title) = match down.as_slice() {
+        [] => (Tone::Neutral, "Trying Again Later".to_owned()),
+        [(name, _)] => (Tone::Warning, format!("{name} Isn't Answering")),
+        many => (Tone::Warning, format!("{} Servers Aren't Answering", many.len())),
+    };
+    let through = match down.as_slice() {
+        [] => String::new(),
+        [(name, extension)] if name == extension => String::new(),
+        [(_, extension)] => format!("This is the server that {extension} uses. "),
+        many => format!("{}. ", many.iter().map(|(name, extension)| if name == extension { name.clone() } else { format!("{name} with {extension}") }).collect::<Vec<_>>().join(", ")),
+    };
+    let mut now = false;
+    kit::banner(ui, "servers-down", tone, &title, &format!("{through}{count} and will go on without you.{when}"), |ui| {
+        now = kit::button(ui, "try-now", "Try Now", Some(icons::REFRESH_CW), Variant::Outline).clicked();
+    });
+    if now {
+        s.try_now();
+    }
+}
+
 pub(super) fn queue(s: &mut App, ui: &mut Ui<'_>, c: &Counts) {
     let has_failures = c.failed > 0;
     let cancelled = s.downloads().any(|job| job.status == Status::Cancelled && job.control.plex_skip.is_none());
@@ -42,6 +74,7 @@ pub(super) fn queue(s: &mut App, ui: &mut Ui<'_>, c: &Counts) {
     };
     ui.key("queue", |ui| {
         ui.column().w_fill().gap(10).children(|ui| {
+            servers(s, ui);
             ui.row().w_fill().h(theme::CONTROL).gap(8).items_center().children(|ui| {
                 let summary = c.summary();
                 let status = if summary.is_empty() { format!("{} in the Queue", c.total) } else { summary };
@@ -389,7 +422,8 @@ fn job_row(s: &App, ui: &mut Ui<'_>, job: &Job, first_queued: Option<u64>, pictu
         }
         if job.status == Status::WaitingRetry {
             let reason = job.control.failure.as_ref().map(|failure| failure.message.as_str()).unwrap_or("Temporary Failure");
-            note(ui, icons::CLOCK, p.warning, &format!("{reason} · Attempt {} of {}", job.control.auto_attempts, s.settings.retry_limit));
+            let text = if s.settings.keep_trying { reason.to_owned() } else { format!("{reason} · Attempt {} of {}", job.control.auto_attempts, s.settings.retry_limit) };
+            note(ui, icons::CLOCK, p.warning, &text);
         }
     });
 }
@@ -450,7 +484,7 @@ fn status(ui: &mut Ui<'_>, job: &Job, paused: bool) {
     ui.key(format!("status-{}", job.id), |ui| {
         if job.status == Status::WaitingRetry {
             let remaining = job.control.retry_at.unwrap_or_default().saturating_sub(crate::jobs::now());
-            kit::pill_icon(ui, icons::CLOCK, &format!("Retry in {remaining}s"), Tone::Warning);
+            kit::pill_icon(ui, icons::CLOCK, &format!("Retry in {}", crate::fallback::span(remaining)), Tone::Warning);
             return;
         }
         let (glyph, label, tone) = match &job.status {

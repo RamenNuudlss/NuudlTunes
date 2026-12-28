@@ -224,10 +224,11 @@ impl App {
             self.jobs.push(job);
         }
         self.next_job = snapshot.next_id.max(self.jobs.iter().map(|job| job.id.saturating_add(1)).max().unwrap_or(1)).max(1);
+        if self.settings.keep_trying { self.pick_up_failures(); }
         let unfinished = self.jobs.iter().any(|job| !job.is_lookup() && !matches!(job.status, Status::Done | Status::Cancelled | Status::Failed(_)));
         self.automation.start=snapshot.start;
         self.automation.after=snapshot.after;
-        let auto=self.settings.resume_queue_on_start || snapshot.start.is_some();
+        let auto=self.settings.resume_queue_on_start || self.settings.keep_trying || snapshot.start.is_some();
         self.queue_paused = snapshot.paused || (unfinished && !auto);
         for job in &mut self.jobs {
             if auto && (!snapshot.paused || job.is_lookup()) {
@@ -370,6 +371,29 @@ mod tests {
         assert_eq!(restored.jobs[0].status, Status::Queued);
         assert_eq!(restored.jobs[1].status, Status::Cancelled);
         assert!(!restored.queue_paused);
+    }
+
+    #[test]
+    fn a_queue_that_keeps_trying_goes_on_after_a_restart_unless_it_was_paused() {
+        for paused in [false, true] {
+            let temp = tempfile::tempdir().unwrap(); let paths = Paths { root: temp.path().into() };
+            let mut app = crate::fixtures::app();
+            app.queue_paused = paused;
+            crate::fixtures::job(&mut app, "nereus", "https://tidal.com/track/1", Status::Running);
+            crate::fixtures::job(&mut app, "nereus", "https://tidal.com/track/2", Status::Failed("HTTP 502".into()));
+            app.jobs[1].control.failure = Some(crate::protocol::Failure::new("unknown", "HTTP 502"));
+            crate::fixtures::job(&mut app, "nereus", "https://tidal.com/track/3", Status::WaitingRetry);
+            app.jobs[2].control.retry_at = Some(crate::jobs::now() + 600);
+            app.jobs[2].control.rounds = 3;
+            save(&paths, &serde_json::to_vec(&snapshot(&app)).unwrap()).unwrap();
+            let mut restored = crate::fixtures::app(); restored.paths = paths.clone();
+            restored.settings.keep_trying = true;
+            restored.restore_queue(load(&paths).unwrap());
+            assert_eq!(restored.queue_paused, paused);
+            assert_eq!(restored.jobs[1].status, Status::Queued);
+            assert_eq!((&restored.jobs[2].status, restored.jobs[2].control.rounds), (&Status::WaitingRetry, 3));
+            if !paused { assert_eq!(restored.jobs[0].status, Status::Queued); }
+        }
     }
 
     #[test]

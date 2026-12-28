@@ -44,6 +44,8 @@ pub fn app() -> App {
     app.library_files = app.history.iter().map(file).collect();
     app.free_space = Some(218 << 30);
     app.settings.output = PathBuf::from("C:\\Users\\you\\Music\\NuudlTunes");
+    // Scenes show what the user is asked; `queue_waiting` and the tests of it turn this on.
+    app.settings.keep_trying = false;
     app
 }
 
@@ -78,6 +80,7 @@ pub fn job(app: &mut App, extension: &str, url: &str, status: Status) -> u64 {
     let host = extensions::url_host(url).unwrap_or_default();
     let extension = app.installed.iter().find(|i| i.manifest.id == extension).cloned().unwrap_or_else(|| installed(extension));
     app.jobs.push(Job {
+        steered: 0,
         id,
         original_url: url.into(),
         batch_id: id,
@@ -295,6 +298,24 @@ pub fn queue_retrying(s: &mut App) {
     job.control.retry_at = Some(crate::jobs::now()+45);
     job.control.auto_attempts = 1;
     job.control.failure = Some(crate::protocol::Failure { code: "rate_limited".into(), message: "The service asked to retry later".into(), retryable: true, retry_after: Some(45) });
+}
+
+/// One server down, songs that go on elsewhere and songs that wait.
+pub fn queue_waiting(s: &mut App) {
+    queue(s);
+    s.settings.keep_trying = true;
+    s.jobs[0].handle = None;
+    let failure = |job: &mut Job, wait: u64| {
+        job.status = Status::WaitingRetry;
+        job.progress = None;
+        job.stage = None;
+        job.control.retry_at = Some(crate::jobs::now() + wait);
+        job.control.rounds = 1;
+        job.control.failure = Some(crate::protocol::Failure::new("unknown", "Audio asset failed (HTTP 502 Bad Gateway)"));
+    };
+    failure(&mut s.jobs[0], 45);
+    failure(&mut s.jobs[1], 280);
+    s.outages.show(&s.jobs[0]);
 }
 
 pub fn queue_save_recovery(s: &mut App) {
@@ -1322,6 +1343,7 @@ pub fn queue_close(s: &mut App) { queue(s); s.confirm_action=Some(crate::app::Co
 pub fn queue_cleanup(s: &mut App) { queue(s); s.confirm_action=Some(crate::app::ConfirmAction::ClearUnsuccessful); }
 pub fn settings_automation(s: &mut App) { settings(s); s.settings_section=SettingsSection::Queue; s.settings.destination_services=vec!["qobuz".into(),"tidal".into(),"deezer".into()]; s.settings.force_destination=true; s.settings.downloader_failover=true; }
 
+pub fn settings_keep_trying(s: &mut App) { settings_automation(s); s.settings.keep_trying=true; }
 pub fn choose_ambiguous(s: &mut App) { choose(s); s.jobs[0].control.ambiguous=true; }
 pub fn downloads_batch_policy(s: &mut App) { downloads_batch_input(s); s.settings.destination_services=vec!["qobuz".into(),"tidal".into()]; s.use_saved_batch_policy(); }
 

@@ -295,6 +295,16 @@ impl App {
         self.save_settings();
     }
 
+    /// Has downloads go on by themselves. What failed because of a server goes on at once.
+    pub fn set_keep_trying(&mut self, enabled: bool) {
+        self.settings.keep_trying = enabled;
+        self.save_settings();
+        if enabled {
+            self.pick_up_failures();
+        }
+        self.pump();
+    }
+
     pub fn set_intro_always(&mut self, enabled: bool) {
         self.settings.intro_always = enabled;
         self.save_settings();
@@ -320,6 +330,7 @@ impl App {
         self.settings.max_concurrent_jobs = defaults.max_concurrent_jobs;
         self.settings.resume_queue_on_start = defaults.resume_queue_on_start;
         self.settings.background = defaults.background;
+        self.settings.keep_trying = defaults.keep_trying;
         self.settings.resolver_failover = defaults.resolver_failover;
         self.settings.downloader_failover = defaults.downloader_failover;
         self.settings.retry_limit = defaults.retry_limit;

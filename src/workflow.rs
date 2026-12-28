@@ -40,6 +40,14 @@ pub struct Control {
     pub attempts: Vec<Attempt>,
     pub auto_attempts: u8,
     pub tried: Vec<String>,
+    /// Where the song was tried in this round of [`crate::fallback`], and whether links were looked
+    /// for, a server was down or the reason of a failure was unknown.
+    pub routes_tried: Vec<String>,
+    pub searched: bool,
+    pub outage: bool,
+    pub doubtful: bool,
+    /// The rounds that brought nothing.
+    pub rounds: u8,
     pub started_at: Option<u64>,
     pub failure: Option<Failure>,
     pub retry_at: Option<u64>,
@@ -107,10 +115,16 @@ impl App {
         job.control.auto_attempts = job.control.auto_attempts.max(1);
         if job.control.recovery.is_some() { return; }
         if !job.control.tried.contains(&job.extension.manifest.id) { job.control.tried.push(job.extension.manifest.id.clone()); }
-        if failure.code == "rate_limited" {
+        if failure.code == "rate_limited" && !self.settings.keep_trying {
             self.provider_cooldowns.insert(job.extension.manifest.id.clone(), time.saturating_add(failure.retry_after.unwrap_or(60).max(1)));
         }
-        if self.settle_for_cd(index, &failure.code) { return; }
+        let trouble = crate::fallback::trouble(&failure);
+        let songs_fault = matches!(trouble, crate::fallback::Trouble::Lacking | crate::fallback::Trouble::Unknown);
+        if songs_fault && self.settle_for_cd(index, &failure.code) { return; }
+        if self.settings.keep_trying && !self.jobs[index].is_lookup() {
+            self.keep_going(index, &failure);
+            return;
+        }
         let job = &mut self.jobs[index];
         if job.control.auto_attempts >= self.settings.retry_limit { return; }
         let kind = job.extension.manifest.kind;
@@ -154,7 +168,7 @@ impl App {
         self.compatible_downloader_picks_for(index,manifest,self.jobs[index].service)
     }
 
-    fn compatible_downloader_picks_for(&self,index:usize,manifest:&crate::extensions::Manifest,service:Option<&'static crate::services::Service>) -> Option<Vec<usize>> {
+    pub(crate) fn compatible_downloader_picks_for(&self,index:usize,manifest:&crate::extensions::Manifest,service:Option<&'static crate::services::Service>) -> Option<Vec<usize>> {
         use crate::extensions::AudioQuality;
         let job = &self.jobs[index];
         if let Some(goal) = job.control.goal { return self.picks_for_goal(manifest, service, goal); }
@@ -218,7 +232,7 @@ impl App {
     }
 
     pub(crate) fn promote_due_retries(&mut self, time: u64) -> bool {
-        let mut changed = false;
+        let mut changed = self.end_outages(time);
         for job in &mut self.jobs {
             if job.status == Status::WaitingRetry && job.control.retry_at.is_some_and(|deadline| deadline <= time) {
                 job.status = Status::Queued;
@@ -253,7 +267,12 @@ impl App {
         if let Some(deadline) = self.provider_cooldowns.values().min() {
             tx.wake_at(clock + deadline.saturating_sub(time).max(1) as f64);
         }
-        if changed { self.pump(); }
+        if let Some(end) = self.outages.next_end() {
+            tx.wake_at(clock + end.saturating_sub(time).max(1) as f64);
+        }
+        let steers = self.may_steer();
+        if steers { tx.wake_at(clock); }
+        if changed || steers { self.pump(); }
         changed
     }
 }

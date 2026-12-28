@@ -8,6 +8,9 @@ use std::{
 use tempfile::{NamedTempFile, TempDir};
 pub mod template;
 
+/// How the folders are called that hold a download until it is whole.
+pub const STAGING: &str = ".flacora-";
+
 #[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(default)]
 pub struct Layout {
@@ -136,7 +139,7 @@ impl Layout {
         let output = std::path::absolute(output)?;
         fs::create_dir_all(&output)?;
         tempfile::Builder::new()
-            .prefix(".flacora-")
+            .prefix(STAGING)
             .tempdir_in(output)
             .map(Some)
     }
@@ -144,7 +147,7 @@ impl Layout {
     pub fn recover_place(self, staging: &Path, source_output: &Path, output: &Path, files: &[String], names: TrackNames) -> Result<Vec<String>, String> {
         let staging = staging.canonicalize().map_err(|error| error.to_string())?;
         let base = source_output.canonicalize().map_err(|error| error.to_string())?;
-        if staging.parent() != Some(base.as_path()) || !staging.file_name().is_some_and(|name| name.to_string_lossy().starts_with(".flacora-")) {
+        if staging.parent() != Some(base.as_path()) || !staging.file_name().is_some_and(|name| name.to_string_lossy().starts_with(STAGING)) {
             return Err("The recovery folder is not an owned download staging folder".into());
         }
         fs::create_dir_all(output).map_err(|error| error.to_string())?;

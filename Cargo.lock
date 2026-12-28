@@ -2276,7 +2276,7 @@ dependencies = [
 
 [[package]]
 name = "nuudltunes"
-version = "1.5.1"
+version = "1.6.0"
 dependencies = [
  "aes-gcm",
  "block2 0.6.2",

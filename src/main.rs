@@ -16,6 +16,7 @@ mod check_minimized;
 mod check_opening;
 mod compat;
 mod extensions;
+mod fallback;
 mod extension_updates;
 mod management;
 mod finishing;
@@ -100,9 +101,11 @@ const SCENES: &[Scene] = &[
             ("queue-recovery-error", fixtures::queue_recovery_error),
             ("queue-retrying", fixtures::queue_retrying),
             ("queue-save-recovery", fixtures::queue_save_recovery),
+            ("queue-waiting", fixtures::queue_waiting),
             ("queue-close", fixtures::queue_close),
             ("queue-cleanup", fixtures::queue_cleanup),
             ("settings-automation", fixtures::settings_automation),
+            ("settings-keep-trying", fixtures::settings_keep_trying),
             ("choose", fixtures::choose),
             ("choose-ambiguous", fixtures::choose_ambiguous),
             ("downloads-batch-policy", fixtures::downloads_batch_policy),

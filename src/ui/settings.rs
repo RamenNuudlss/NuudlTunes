@@ -63,6 +63,7 @@ enum Intent {
     InstallHelper(Helper),
     Concurrency(usize),
     QueueStartup(bool),
+    KeepTrying(bool),
     Background(bool),
     IntroAlways(bool),
     PlayIntro,
@@ -156,6 +157,7 @@ fn apply(s: &mut App, tx: &mut Tx, intent: Intent) {
         Intent::InstallHelper(helper) => s.install_helper(helper),
         Intent::Concurrency(n) => s.set_max_concurrent_jobs(n),
         Intent::QueueStartup(on) => s.set_resume_queue_on_start(on),
+        Intent::KeepTrying(on) => s.set_keep_trying(on),
         Intent::IntroAlways(on) => s.set_intro_always(on),
         Intent::PlayIntro => super::intro::play(s),
         Intent::Background(on) => {
@@ -751,6 +753,7 @@ fn queue(s: &App, ui: &mut Ui<'_>, out: &mut Vec<Intent>) {
     let st = &s.settings;
     let changed = st.max_concurrent_jobs != d.max_concurrent_jobs
         || st.resume_queue_on_start
+        || !st.keep_trying
         || st.background
         || st.resolver_failover != d.resolver_failover
         || st.retry_limit != d.retry_limit
@@ -776,17 +779,21 @@ fn queue(s: &App, ui: &mut Ui<'_>, out: &mut Vec<Intent>) {
                 }
             });
             kit::separator(ui);
-            setting(
-                ui,
-                "setting-queue-startup",
-                "Start Restored Queue Automatically",
-                "",
-                |ui| {
+            let help = "When a server fails, a song goes on with another downloader or service that has the same recording in your quality. If none works, it waits and tries again for up to three days, also after a restart.";
+            setting(ui, "setting-keep-trying", "Keep Trying Until It Downloads", help, |ui| {
+                if switch(ui, "keep-trying", "Keep Trying Until It Downloads", st.keep_trying) {
+                    out.push(Intent::KeepTrying(!st.keep_trying));
+                }
+            });
+            // The finer choices are for doing without that.
+            if !st.keep_trying {
+                kit::separator(ui);
+                setting(ui, "setting-queue-startup", "Start Restored Queue Automatically", "", |ui| {
                     if switch(ui, "queue-startup", "Start Restored Queue Automatically", st.resume_queue_on_start) {
                         out.push(Intent::QueueStartup(!st.resume_queue_on_start));
                     }
-                },
-            );
+                });
+            }
             kit::separator(ui);
             setting(ui, "setting-background", "Keep Running in the Background", "Closing the window leaves NuudlTunes in the tray by the clock, still downloading.", |ui| {
                 if switch(ui, "background", "Keep Running in the Background", st.background) {
@@ -798,7 +805,7 @@ fn queue(s: &App, ui: &mut Ui<'_>, out: &mut Vec<Intent>) {
                 ui,
                 "setting-destination",
                 "Service After Resolving",
-                "Tracks missing there wait for your choice.",
+                if st.keep_trying { "Tracks missing there come from another service." } else { "Tracks missing there wait for your choice." },
                 |ui| {
                     let mut items: Vec<(Option<&'static str>, &str)> = vec![(None, "Ask Each Time")];
                     items.extend(primary.iter().map(|service| (Some(service.key), service.name)));
@@ -814,8 +821,12 @@ fn queue(s: &App, ui: &mut Ui<'_>, out: &mut Vec<Intent>) {
                 ui.column().w_fill().px(14).py(10).gap(8).children(|ui| {
                     kit::row_text(
                         ui,
-                        "Allowed Alternatives",
-                        Some("Used in the order you click. A failed download switches services only for the same recording and quality."),
+                        if st.keep_trying { "Preferred Alternatives" } else { "Allowed Alternatives" },
+                        Some(if st.keep_trying {
+                            "Tried first, in the order you click. The other services follow if none of these has the song."
+                        } else {
+                            "Used in the order you click. A failed download switches services only for the same recording and quality."
+                        }),
                     );
                     ui.flow().w_fill().gap(6).children(|ui| {
                         for service in &primary {
@@ -842,37 +853,39 @@ fn queue(s: &App, ui: &mut Ui<'_>, out: &mut Vec<Intent>) {
                     }
                 },
             );
-            kit::separator(ui);
-            setting(ui, "setting-resolver-failover", "Try Another Link Resolver", "When the preferred one fails.", |ui| {
-                if switch(ui, "resolver-failover", "Try Another Link Resolver", st.resolver_failover) {
-                    out.push(Intent::ResolverFailover(!st.resolver_failover));
-                }
-            });
-            kit::separator(ui);
-            setting(
-                ui,
-                "setting-downloader-failover",
-                "Try Another Downloader",
-                "Stays on the same service, quality and options.",
-                |ui| {
-                    if switch(ui, "downloader-failover", "Try Another Downloader", st.downloader_failover) {
-                        out.push(Intent::DownloaderFailover);
+            if !st.keep_trying {
+                kit::separator(ui);
+                setting(ui, "setting-resolver-failover", "Try Another Link Resolver", "When the preferred one fails.", |ui| {
+                    if switch(ui, "resolver-failover", "Try Another Link Resolver", st.resolver_failover) {
+                        out.push(Intent::ResolverFailover(!st.resolver_failover));
                     }
-                },
-            );
-            kit::separator(ui);
-            setting(
-                ui,
-                "setting-retry-limit",
-                "Automatic Attempt Limit",
-                "Includes attempts with other extensions.",
-                |ui| {
-                    let mut value = usize::from(st.retry_limit).clamp(1, 5);
-                    if kit::tabs(ui, "retry-limit", "Automatic Attempt Limit", &mut value, &[(1, "1"), (2, "2"), (3, "3"), (4, "4"), (5, "5")]) {
-                        out.push(Intent::RetryLimit(value));
-                    }
-                },
-            );
+                });
+                kit::separator(ui);
+                setting(
+                    ui,
+                    "setting-downloader-failover",
+                    "Try Another Downloader",
+                    "Stays on the same service, quality and options.",
+                    |ui| {
+                        if switch(ui, "downloader-failover", "Try Another Downloader", st.downloader_failover) {
+                            out.push(Intent::DownloaderFailover);
+                        }
+                    },
+                );
+                kit::separator(ui);
+                setting(
+                    ui,
+                    "setting-retry-limit",
+                    "Automatic Attempt Limit",
+                    "Includes attempts with other extensions.",
+                    |ui| {
+                        let mut value = usize::from(st.retry_limit).clamp(1, 5);
+                        if kit::tabs(ui, "retry-limit", "Automatic Attempt Limit", &mut value, &[(1, "1"), (2, "2"), (3, "3"), (4, "4"), (5, "5")]) {
+                            out.push(Intent::RetryLimit(value));
+                        }
+                    },
+                );
+            }
         },
     );
     if reset {

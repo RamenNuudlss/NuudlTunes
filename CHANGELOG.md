@@ -2,6 +2,15 @@
 
 The section of a version is shown in the app when it offers the update.
 
+## 1.6.0
+
+- Downloads keep trying by themselves: when a server fails, a song goes on with another downloader, then with another service that has the same recording in your quality
+- A server that fails song after song is left alone for a while instead of failing the whole queue
+- When nothing works, songs wait and try again, for up to three days and also after a restart; a banner says which server is down and has a Try Now button
+- Songs that failed earlier because of a server are picked up again
+- A server that asks for fewer requests gets that; its songs wait as long as it says
+- All of this is one switch, Keep Trying Until It Downloads in Settings > Queue, which is on from the start
+
 ## 1.5.1
 
 - The opening animation waits until the window is in front, so it no longer plays behind another one; it plays once more after this update

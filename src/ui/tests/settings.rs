@@ -128,6 +128,25 @@ fn the_opening_can_be_played_again_and_at_every_start() {
 }
 
 #[test]
+fn trying_on_is_one_switch_that_takes_the_place_of_the_finer_ones() {
+    let mut harness = section(fixtures::settings, "queue");
+    let root = tempfile::tempdir().unwrap();
+    connect(&mut harness, root.path());
+    let name = "Keep Trying Until It Downloads";
+    let finer = ["queue-startup", "resolver-failover", "downloader-failover", "retry-limit"];
+    assert!(!is_on(&harness, name) && finer[..3].iter().all(|key| has_key(&mut harness, key)));
+    crate::fixtures::job(&mut harness.app, "nereus", "https://tidal.com/track/1", crate::jobs::Status::Failed("HTTP 502".into()));
+    harness.app.jobs.last_mut().unwrap().control.failure = Some(crate::protocol::Failure::new("unknown", "HTTP 502"));
+    harness.app.queue_paused = true;
+    click_key(&mut harness, "keep-trying");
+    assert!(harness.app.settings.keep_trying && is_on(&harness, name));
+    assert!(finer.iter().all(|key| !has_key(&mut harness, key)));
+    assert_eq!(harness.app.jobs.last().unwrap().status, crate::jobs::Status::Queued, "earlier failures go on");
+    assert_saved(&mut harness, "trying on");
+    assert!(!offers(&mut harness, "reset-queue"), "it is on from the start");
+}
+
+#[test]
 fn running_in_the_background_is_a_choice() {
     let mut harness = section(fixtures::settings, "queue");
     let root = tempfile::tempdir().unwrap();
@@ -146,11 +165,11 @@ fn a_restored_queue_starts_by_itself_only_when_chosen() {
     let mut harness = section(fixtures::settings, "queue");
     let name = "Start Restored Queue Automatically";
     assert!(!harness.app.settings.resume_queue_on_start && !is_on(&harness, name));
-    assert!(!offers(&mut harness, "reset-queue"));
     click_key(&mut harness, "queue-startup");
     assert!(harness.app.settings.resume_queue_on_start && is_on(&harness, name));
     click_key(&mut harness, "reset-queue");
-    assert!(!harness.app.settings.resume_queue_on_start && !is_on(&harness, name));
+    assert!(!harness.app.settings.resume_queue_on_start && harness.app.settings.keep_trying);
+    assert!(!has_key(&mut harness, "queue-startup"), "which starts it by itself");
     assert!(!offers(&mut harness, "reset-queue"));
 }
 
@@ -748,6 +767,7 @@ fn resets_restore_only_their_section_and_go_once_nothing_is_changed() {
     open(&mut harness, "queue");
     click_key(&mut harness, "reset-queue");
     expected.max_concurrent_jobs = defaults.max_concurrent_jobs;
+    expected.keep_trying = defaults.keep_trying;
     assert_eq!(harness.app.settings, expected);
     assert!(!offers(&mut harness, "reset-queue"));
 }
@@ -771,6 +791,7 @@ fn every_change_of_a_section_offers_its_reset_and_is_taken_back() {
         ("helpers", "reset-helpers", &[|s| s.helpers.ffmpeg_dir = Some("C:/Tools".into()), |s| s.helpers.browser_executable = Some("C:/Tools/chrome.exe".into())]),
         ("queue", "reset-queue", &[
             |s| s.max_concurrent_jobs = 2,
+            |s| s.keep_trying = false,
             |s| s.resume_queue_on_start = true,
             |s| s.background = true,
             |s| s.resolver_failover = false,

@@ -40,6 +40,11 @@ NuudlTunes downloads nothing by itself. It uses the same `.fext` extension packa
 - One choice on Downloads for everything new: Best Available, Hi-Res Only or CD, whichever extension ends up with the song.
 - Click the quality of a song in the queue to change it, or **Change Quality** for all that wait.
 
+**Keeps going by itself**
+- When a server fails, a song goes on with another downloader or service that has the same recording in your quality. If none works, it waits and tries again for up to three days, also after a restart.
+- A banner tells which server is down. Songs that need you, such as one that no service has, are still marked as failed.
+- **Keep Trying Until It Downloads** under **Settings > Queue** turns this off.
+
 **In the background**
 - Turn on **Keep Running in the Background** under **Settings > Queue**, and closing the window leaves NuudlTunes in the tray by the clock, still downloading.
 - Click its icon to open it again, or right-click it to pause the queue or quit.

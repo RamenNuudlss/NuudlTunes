@@ -56,6 +56,8 @@ pub enum Alternative {
 }
 
 pub struct Job {
+    /// The last change of what is down for which it looked for another way.
+    pub(crate) steered: u32,
     pub id: u64,
     pub original_url: String,
     pub batch_id: u64,
@@ -156,6 +158,7 @@ impl Job {
             finished: None,
             links: Vec::new(),
             choices: Vec::new(),
+            steered: 0,
             batch_service: None,
             resolved: None,
             artwork: None,
@@ -668,6 +671,12 @@ impl App {
         }
     }
 
+    /// Whether another download could start now.
+    fn has_free_slot(&self) -> bool {
+        self.automation.start.is_none() && !self.queue_paused
+            && self.downloads().filter(|job| job.is_running()).count() < self.settings.max_concurrent_jobs.clamp(1, 4)
+    }
+
     /// The first queued job with a free slot. One extension runs no more lookups at once than
     /// `max_concurrent_jobs`, so a batch does not flood its service.
     pub(crate) fn next_startable(&self) -> Option<usize> {
@@ -682,7 +691,7 @@ impl App {
             });
         self.jobs.iter().enumerate().position(|(index, job)| {
             let id = &job.extension.manifest.id;
-            if job.status != Status::Queued || self.provider_cooling_down(id) || self.lookup_blocked(index) {
+            if job.status != Status::Queued || self.provider_cooling_down(id) || self.outages.hold(job) || self.lookup_blocked(index) {
                 return false;
             }
             let full = if job.is_lookup() {
@@ -708,27 +717,35 @@ impl App {
         loop {
             self.checkpoint_queue();
             if self.queue_saving { return; }
-            let Some(index) = self.next_startable() else { return };
+            let Some(index) = self.next_startable() else {
+                // The ones before may only wait for a server that is down.
+                if self.has_free_slot() && self.steer() { continue; }
+                return;
+            };
             if self.skip_if_in_plex(index) {
                 continue;
             }
             let id = self.jobs[index].extension.manifest.id.clone();
             if self.settings.disabled.contains(&id) {
+                if self.go_elsewhere(index, "is turned off") { continue; }
                 self.jobs[index].status=Status::Failed(format!("Enable {} to run this job.",self.jobs[index].extension.manifest.name));
                 continue;
             }
             let live = self.installed.iter().find(|i| i.manifest.id == id).cloned();
             if self.removing.contains(&id) || live.is_none() {
+                if self.go_elsewhere(index, "is not installed") { continue; }
                 let name = self.jobs[index].extension.manifest.name.clone();
                 self.jobs[index].status = Status::Failed(format!("Install {name} to run this job."));
                 continue;
             }
             let live = live.unwrap();
             if live.manifest.requires_update() {
+                if self.go_elsewhere(index, "needs an update") { continue; }
                 self.jobs[index].status = Status::Failed(extensions::PACKAGE_UPDATE_REQUIRED.into());
                 continue;
             }
             let Some(program) = live.executable() else {
+                if self.go_elsewhere(index, "has no build for this computer") { continue; }
                 let name = live.manifest.name.clone();
                 self.jobs[index].status = Status::Failed(format!("{name} has no build for this computer"));
                 continue;
@@ -1135,6 +1152,10 @@ impl App {
                     job.control.failure = Some(crate::protocol::Failure::new("storage", error.clone()));
                 }
                 job.status = Status::Failed(error);
+                let failure = job.control.failure.clone();
+                if let Some(index) = self.jobs.iter().position(|job| job.id == job_id) && let Some(failure) = failure {
+                    self.replace_bad_file(index, &failure);
+                }
             },
         }
         self.refresh_tools_if_missing();
@@ -1192,7 +1213,8 @@ impl App {
         }
         job.choices = choices;
         job.status = Status::Choosing;
-        if self.importing == 0 {
+        self.outages.answered(&self.jobs[index]);
+        if self.importing == 0 && !self.choose_by_itself(index) {
             self.apply_batch_service(index);
         }
     }
@@ -1369,6 +1391,7 @@ impl App {
     /// Adds a finished job to the history and finds its cover when it has none yet.
     fn record(&mut self, job_id: u64) {
         let Some(job) = self.jobs.iter_mut().find(|j| j.id == job_id) else { return };
+        self.outages.answered(job);
         if let Some(entry) = self.history.iter().find(|entry| job.main_file().is_some_and(|file| entry.files.iter().any(|existing| existing == file))) {
             job.finished = Some(entry.date);
             return;
@@ -1647,6 +1670,9 @@ impl App {
 
 pub(crate) fn reset_job_for_retry(job: &mut Job) {
     crate::workflow::reset_budget(job);
+    let control = &mut job.control;
+    (control.searched, control.outage, control.doubtful, control.rounds) = (false, false, false, 0);
+    control.routes_tried.clear();
     job.status = Status::Queued;
     job.cancelling = false;
     job.log.push("Retry requested; starting a new attempt".into());
