@@ -205,7 +205,7 @@ impl App {
     /// Downloads whose quality can change without stopping anything.
     pub fn waiting_downloads(&self) -> impl Iterator<Item = &Job> {
         self.downloads().filter(|job| {
-            matches!(job.status, Status::Queued | Status::Choosing | Status::WaitingRetry) || job.is_running() && !job.cancelling && job.extension.manifest.kind == Kind::Resolver
+            matches!(job.status, Status::Queued | Status::Choosing | Status::WaitingRetry) || job.is_running() && !job.cancelling && (job.control.by_name || job.extension.manifest.kind == Kind::Resolver)
         })
     }
 
@@ -230,6 +230,8 @@ impl App {
         result?;
         let job = &mut self.jobs[index];
         job.log.push(format!("Quality changed to {}", label(goal)));
+        // Who does not have it in one quality may have it in another.
+        job.control.lacking.clear();
         if running {
             self.cancel_job(id);
             self.jobs[index].control.restart_as = Some(goal);

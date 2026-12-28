@@ -1588,3 +1588,88 @@ pub fn show_downloads(s: &mut App) {
         (job.title, job.artist, job.album, job.cover) = (Some(title.into()), Some(SHOW_ARTIST.into()), Some(title.into()), Some(title.into()));
     }
 }
+
+/// A song that is searched for by name, one that waits out the break of a resolver, and one that
+/// nothing has.
+pub fn queue_search_by_name(s: &mut App) {
+    *s = app();
+    show_covers(s);
+    s.settings.keep_trying = true;
+    s.installed.extend(["squigly", "tidal-web"].map(installed));
+    job(s, "tidal-web", "https://open.spotify.com/track/1", Status::Running);
+    job(s, "squigly", "https://open.spotify.com/track/2", Status::WaitingRetry);
+    job(s, "tidal-web", "https://open.spotify.com/track/3", Status::Failed("At least not in the quality you want. Asked: Odesli, Squigly, Tidal Web.".into()));
+    for (job, (title, ..)) in s.jobs.iter_mut().zip(RECORDS) {
+        (job.title, job.artist, job.cover) = (Some(title.into()), Some(SHOW_ARTIST.into()), Some(title.into()));
+        job.control.goal = Some(crate::extensions::AudioQuality::Cd);
+    }
+    s.jobs[0].control.by_name = true;
+    s.jobs[0].stage = Some("Searching by Name".into());
+    let until = crate::jobs::now() + 23 * 3600;
+    s.provider_cooldowns.insert("squigly".into(), until);
+    s.jobs[1].control.retry_at = Some(until);
+    s.jobs[1].control.failure = Some(crate::protocol::Failure::new("not_found", "Tidal Web has no such song"));
+    let nobody = &mut s.jobs[2].control;
+    (nobody.by_name, nobody.given_up) = (true, true);
+    nobody.lacking = ["odesli|", "squigly|", "tidal-web|name"].map(String::from).into();
+    s.page = Page::Downloads;
+}
+
+/// A queue with a server down: some songs came from elsewhere, and some wait for it.
+pub fn show_night(s: &mut App) {
+    *s = app();
+    show_covers(s);
+    s.settings.keep_trying = true;
+    let cd = Some(crate::extensions::AudioQuality::Cd);
+    s.settings.quality = cd;
+    let running = job(s, "apollo", "https://open.qobuz.com/track/1", Status::Running);
+    let waits = [job(s, "nereus", "https://tidal.com/track/2", Status::WaitingRetry), job(s, "nereus", "https://tidal.com/track/3", Status::WaitingRetry)];
+    job(s, "apollo", "https://www.deezer.com/track/4", Status::Queued);
+    for n in 5..8 {
+        job(s, "apollo", &format!("https://open.qobuz.com/track/{n}"), Status::Done);
+    }
+    let now = crate::jobs::now();
+    for (job, (title, ..)) in s.jobs.iter_mut().zip(RECORDS) {
+        (job.title, job.artist, job.album, job.cover) = (Some(title.into()), Some(SHOW_ARTIST.into()), Some(title.into()), Some(title.into()));
+        (job.control.goal, job.quality) = (cd, Some("FLAC CD".into()));
+        job.resolved = Some(("Odesli".into(), services::detect("open.spotify.com")));
+        if job.id == running {
+            job.stage = Some("Downloading audio".into());
+            job.progress = Some(0.62);
+            job.control.transfer = Some(crate::protocol::Transfer { bytes: 16_000_000, total: Some(25_800_000), speed: Some(2_200_000), eta: Some(4) });
+        }
+        if waits.contains(&job.id) {
+            job.control.rounds = 1;
+            job.control.retry_at = Some(now + 280);
+            job.control.failure = Some(crate::protocol::Failure::new("unknown", "Audio asset failed (HTTP 502 Bad Gateway)"));
+        }
+    }
+    let down = s.jobs.iter().position(|job| job.id == waits[0]).unwrap();
+    s.outages.show(&s.jobs[down]);
+    s.page = Page::Downloads;
+}
+
+/// Followed artists whose new releases download by themselves.
+pub fn show_following(s: &mut App) {
+    catalog_artists(s);
+    show_covers(s);
+    let now = crate::jobs::now();
+    let artist = |name: &str, cover: usize, known: usize, latest: Option<&str>| crate::catalog::follow::Artist {
+        name: name.into(),
+        url: format!("https://www.deezer.com/artist/{cover}"),
+        provider: "deezer-web".into(),
+        artwork: Some(format!("https://example.com/{}.png", RECORDS[cover].0)),
+        seen: (0..known).map(|i| i.to_string()).collect(),
+        checked: now - 600,
+        latest: latest.map(|title| (title.into(), now - 600)),
+        auto: true,
+    };
+    s.catalog.follows.errors.clear();
+    s.settings.saved.artists = vec![
+        artist(SHOW_ARTIST, 0, 12, Some("Closed on Tuesdays")),
+        artist("Low Tide Radio", 6, 7, None),
+        artist("Neon Laundry", 4, 23, Some("Spin Cycle")),
+        artist("Paper Lanterns", 9, 16, None),
+        artist("The Slow Boil", 8, 5, None),
+    ];
+}

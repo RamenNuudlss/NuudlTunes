@@ -2,6 +2,14 @@
 
 The section of a version is shown in the app when it offers the update.
 
+## 1.7.0
+
+- When no link leads to a song, it is searched for by title and artist on Tidal, Deezer, Qobuz and Amazon Music, and taken only if both match
+- When a server or a link finder asks for a break, songs go on without it instead of waiting or failing; it is left alone for as long as it says
+- With Keep Trying Until It Downloads on, songs no longer wait for you to choose a service: Service After Resolving starts out as Automatic
+- Songs that failed before are picked up again if there is something left to try, such as those that no link was found for
+- A song that nothing has now says which extensions were asked
+
 ## 1.6.0
 
 - Downloads keep trying by themselves: when a server fails, a song goes on with another downloader, then with another service that has the same recording in your quality

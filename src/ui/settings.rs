@@ -779,7 +779,7 @@ fn queue(s: &App, ui: &mut Ui<'_>, out: &mut Vec<Intent>) {
                 }
             });
             kit::separator(ui);
-            let help = "When a server fails, a song goes on with another downloader or service that has the same recording in your quality. If none works, it waits and tries again for up to three days, also after a restart.";
+            let help = "When a server fails or a link leads nowhere, a song goes on with another downloader or service that has it in your quality. If need be it is searched for by title and artist. If nothing works, it waits and tries again for up to three days, also after a restart.";
             setting(ui, "setting-keep-trying", "Keep Trying Until It Downloads", help, |ui| {
                 if switch(ui, "keep-trying", "Keep Trying Until It Downloads", st.keep_trying) {
                     out.push(Intent::KeepTrying(!st.keep_trying));
@@ -805,9 +805,13 @@ fn queue(s: &App, ui: &mut Ui<'_>, out: &mut Vec<Intent>) {
                 ui,
                 "setting-destination",
                 "Service After Resolving",
-                if st.keep_trying { "Tracks missing there come from another service." } else { "Tracks missing there wait for your choice." },
+                match (st.keep_trying, st.destination_services.is_empty()) {
+                    (true, true) => "The first service that has the track in your quality.",
+                    (true, false) => "Tracks missing there come from another service.",
+                    (false, _) => "Tracks missing there wait for your choice.",
+                },
                 |ui| {
-                    let mut items: Vec<(Option<&'static str>, &str)> = vec![(None, "Ask Each Time")];
+                    let mut items: Vec<(Option<&'static str>, &str)> = vec![(None, if st.keep_trying { "Automatic" } else { "Ask Each Time" })];
                     items.extend(primary.iter().map(|service| (Some(service.key), service.name)));
                     let mut value = st.destination_services.first().and_then(|key| primary.iter().find(|service| service.key == key)).map(|service| service.key);
                     if kit::keyed(ui, "resolved-destination", |ui| ui.select(&mut value, &items).w(200).aria_label("Service After Resolving").response()).changed() {

@@ -311,7 +311,7 @@ pub fn is_catalog_url(value: &str) -> bool {
 }
 
 /// The page in a line of a catalog extension's output, without items it may not have.
-fn read_page(line: &str) -> Option<ResultPage> {
+pub(crate) fn read_page(line: &str) -> Option<ResultPage> {
     let mut data = serde_json::from_str::<serde_json::Value>(line.strip_prefix(protocol::PREFIX)?).ok()?;
     if data["event"] != "catalog" {
         return None;
@@ -784,7 +784,7 @@ impl App {
     }
 
     /// Runs a catalog extension with `args`; `message` wraps its output for [`App::apply`].
-    fn run_catalog(&self, provider: &str, mut args: Vec<String>, cursor: Option<&str>, message: impl Fn(JobEvent) -> Msg + Clone + Send + Sync + 'static) -> Result<JobHandle, String> {
+    pub(crate) fn run_catalog(&self, provider: &str, mut args: Vec<String>, cursor: Option<&str>, message: impl Fn(JobEvent) -> Msg + Clone + Send + Sync + 'static) -> Result<JobHandle, String> {
         const UNAVAILABLE: &str = "The catalog extension is unavailable.";
         let link = self.link.as_ref().ok_or(UNAVAILABLE)?;
         let installed = self.catalog_providers().find(|p| p.manifest.id == provider).ok_or(UNAVAILABLE)?;

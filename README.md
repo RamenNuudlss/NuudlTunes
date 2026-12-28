@@ -30,9 +30,8 @@ The night is made up, but the app does every step of it by itself. This is what 
 1. **Add your extensions.** Downloads come from the same `.fext` packages that Flacora uses. They are separate projects and not included, and without them NuudlTunes downloads nothing.
 2. **[Connect Plex](#connect-plex)**, so that nothing is downloaded twice.
 3. **Pick a quality** at the top of **Downloads**.
-4. **Pick a service** at **Service After Resolving** under **Settings > Queue**. Songs from Spotify or Apple Music links then no longer wait for you to choose one.
-5. **Follow your artists** and turn on **Auto-Download All** on the **Artists** page.
-6. **Turn on Keep Running in the Background** under **Settings > Queue**.
+4. **Follow your artists** and turn on **Auto-Download All** on the **Artists** page.
+5. **Turn on Keep Running in the Background** under **Settings > Queue**.
 
 After that it only stops for what it can't decide: links that may be to different recordings, a song that Plex has in another version, or one that no service has.
 
@@ -45,8 +44,9 @@ After that it only stops for what it can't decide: links that may be to differen
 <img alt="" src="docs/images/cover-trying.svg" width="28%" align="left">
 
 - When a server fails, a song goes on with another downloader, then with another service that has the same recording in your quality.
+- When no link leads to a song, it is searched for by title and artist.
 - If nothing works, songs wait and try again for up to three days, also after a restart.
-- Servers that are down or ask for fewer requests are left alone for a while. A banner says which.
+- Servers that are down or ask for a break are left alone meanwhile. A banner says which.
 - It is one switch under **Settings > Queue**, on from the start.
 
 <br clear="left">

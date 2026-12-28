@@ -43,8 +43,13 @@ fn servers(s: &mut App, ui: &mut Ui<'_>) {
     let down: Vec<(String, String)> = s.outages.down().map(|outage| (outage.service.map_or(outage.extension.clone(), |service| service.name.to_owned()), outage.extension.clone())).collect();
     let count = if songs == 1 { "1 song waits".to_owned() } else { format!("{songs} songs wait") };
     let when = next.map_or(String::new(), |next| format!(" The next try is in {}.", crate::fallback::span(next.saturating_sub(crate::jobs::now()).max(1))));
+    let breaks = s.breaks();
     let (tone, title) = match down.as_slice() {
-        [] => (Tone::Neutral, "Trying Again Later".to_owned()),
+        [] => (Tone::Neutral, match breaks.as_slice() {
+            [] => "Trying Again Later".to_owned(),
+            [name] => format!("{name} Asked for a Break"),
+            many => format!("{} Extensions Asked for a Break", many.len()),
+        }),
         [(name, _)] => (Tone::Warning, format!("{name} Isn't Answering")),
         many => (Tone::Warning, format!("{} Servers Aren't Answering", many.len())),
     };
@@ -56,7 +61,10 @@ fn servers(s: &mut App, ui: &mut Ui<'_>) {
     };
     let mut now = false;
     kit::banner(ui, "servers-down", tone, &title, &format!("{through}{count} and will go on without you.{when}"), |ui| {
-        now = kit::button(ui, "try-now", "Try Now", Some(icons::REFRESH_CW), Variant::Outline).clicked();
+        // It does not cut a break short.
+        if breaks.is_empty() || !down.is_empty() {
+            now = kit::button(ui, "try-now", "Try Now", Some(icons::REFRESH_CW), Variant::Outline).clicked();
+        }
     });
     if now {
         s.try_now();
@@ -689,6 +697,7 @@ fn alternatives(s: &App, ui: &mut Ui<'_>, job: &Job, acts: &mut Vec<Act>) {
 fn failure(s: &App, ui: &mut Ui<'_>, job: &Job, reason: &str, acts: &mut Vec<Act>) {
     let id = job.id;
     let title = match job.extension.manifest.kind {
+        _ if job.nobody_has_it() => "No Service Has This Song",
         crate::extensions::Kind::Downloader => "Download Failed",
         crate::extensions::Kind::Resolver => "Link Resolution Failed",
         _ => "Job Failed",

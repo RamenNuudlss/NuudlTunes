@@ -178,6 +178,11 @@ impl Job {
         self.status == Status::Running
     }
 
+    /// Whether every service was asked for it, and none has it.
+    pub fn nobody_has_it(&self) -> bool {
+        self.control.given_up && self.control.routes_tried.is_empty() && self.control.lacking.len() > 1
+    }
+
     /// Whether it fetches tags or lyrics for a Library track instead of downloading one.
     pub fn is_lookup(&self) -> bool {
         self.lookup_file.is_some()
@@ -387,7 +392,7 @@ impl App {
             job.batch_id = batch_id;
             if job.extension.manifest.kind == Kind::Resolver {
                 job.batch_service = batch_service;
-                if batch_manual {job.control.destinations.clear();}
+                if batch_manual {job.control.destinations.clear();job.control.asks=true;}
             }
             if let Some(item) = self.take_named(&job.original_url) {
                 job.name_after(item);
@@ -691,7 +696,7 @@ impl App {
             });
         self.jobs.iter().enumerate().position(|(index, job)| {
             let id = &job.extension.manifest.id;
-            if job.status != Status::Queued || self.provider_cooling_down(id) || self.outages.hold(job) || self.lookup_blocked(index) {
+            if job.status != Status::Queued || self.provider_cooling_down(id) || self.outages.hold(job) || self.catalog_busy(job) || self.lookup_blocked(index) {
                 return false;
             }
             let full = if job.is_lookup() {
@@ -742,6 +747,10 @@ impl App {
             if live.manifest.requires_update() {
                 if self.go_elsewhere(index, "needs an update") { continue; }
                 self.jobs[index].status = Status::Failed(extensions::PACKAGE_UPDATE_REQUIRED.into());
+                continue;
+            }
+            if self.jobs[index].control.by_name {
+                self.search_by_name(index);
                 continue;
             }
             let Some(program) = live.executable() else {
@@ -1238,6 +1247,8 @@ impl App {
                     })
                 }));
             }
+        }
+        if current.kind != Kind::Resolver {
             found.extend(self.download_choices(&job.links).into_iter().filter(|choice| Some(choice.service) != job.service).map(Alternative::Download));
             if !job.links.is_empty() {
                 return found;
@@ -1275,6 +1286,7 @@ impl App {
         let failed = job.service.filter(|_| job.extension.manifest.kind == Kind::Downloader);
         reset_job_for_retry(job);
         job.control.checkpoint = None;
+        job.control.by_name = false;
         job.options_need_review = false;
         job.option_values = option_values(&extension.manifest, &picks);
         match alternative {
@@ -1293,6 +1305,7 @@ impl App {
                 // The result waits for the user, without the service that just failed.
                 job.batch_service = None;
                 job.control.destinations.clear();
+                job.control.asks = true;
                 job.control.services_tried.extend(failed.map(|service| service.key.to_owned()));
             }
         }
@@ -1531,6 +1544,9 @@ impl App {
             return;
         }
         reset_job_for_retry(job);
+        if self.settings.keep_trying && let Some(index) = self.jobs.iter().position(|job| job.id == job_id) {
+            self.begin_again(index);
+        }
         self.pump();
     }
 
@@ -1671,8 +1687,9 @@ impl App {
 pub(crate) fn reset_job_for_retry(job: &mut Job) {
     crate::workflow::reset_budget(job);
     let control = &mut job.control;
-    (control.searched, control.outage, control.doubtful, control.rounds) = (false, false, false, 0);
+    (control.given_up, control.outage, control.doubtful, control.rounds) = (false, false, false, 0);
     control.routes_tried.clear();
+    control.lacking.clear();
     job.status = Status::Queued;
     job.cancelling = false;
     job.log.push("Retry requested; starting a new attempt".into());

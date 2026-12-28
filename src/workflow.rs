@@ -40,10 +40,17 @@ pub struct Control {
     pub attempts: Vec<Attempt>,
     pub auto_attempts: u8,
     pub tried: Vec<String>,
-    /// Where the song was tried in this round of [`crate::fallback`], and whether links were looked
-    /// for, a server was down or the reason of a failure was unknown.
+    /// Where the song was tried in this round of [`crate::fallback`], and whether a server was down
+    /// or the reason of a failure was unknown.
     pub routes_tried: Vec<String>,
-    pub searched: bool,
+    /// Those that said they do not have it, or gave all they have.
+    pub lacking: Vec<String>,
+    /// It is searched for by its name, in the catalog of its extension.
+    pub by_name: bool,
+    /// The user wants to choose the service of this one.
+    pub asks: bool,
+    /// Nothing is left to try.
+    pub given_up: bool,
     pub outage: bool,
     pub doubtful: bool,
     /// The rounds that brought nothing.
@@ -242,7 +249,11 @@ impl App {
         }
         let count = self.provider_cooldowns.len();
         self.provider_cooldowns.retain(|_, deadline| *deadline > time);
-        changed || count != self.provider_cooldowns.len()
+        if count != self.provider_cooldowns.len() {
+            self.look_around();
+            changed = true;
+        }
+        changed
     }
 
     pub(crate) fn poll_workflow(&mut self, clock: f64, tx: &mut crate::compat::Tx) -> bool {

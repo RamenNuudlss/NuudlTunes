@@ -365,7 +365,7 @@ impl App {
 }
 
 /// The search result that is the song: the exact one, or else another edition such as a remaster.
-fn choose(song: &Song, items: Vec<Item>) -> Option<Item> {
+pub(crate) fn choose(song: &Song, items: Vec<Item>) -> Option<Item> {
     let (kind, title) = if song.title.is_empty() { (Kind::Album, &song.album) } else { (Kind::Track, &song.title) };
     let wanted = Track { title: title.clone(), artist: song.artist.clone(), album: if kind == Kind::Track { song.album.clone() } else { String::new() }, ..Track::default() };
     let mut edition = None;

@@ -182,6 +182,8 @@ pub enum Msg {
     /// A list of songs by its file's name, and the search for one of its rows.
     ImportRead(String, Result<Vec<crate::catalog::csv::Song>, String>),
     Import(u64, usize, JobEvent),
+    /// The search for a song by its name, for a job.
+    Named(u64, JobEvent),
     Error(String),
 }
 
@@ -311,6 +313,7 @@ pub struct App {
     pub queue_error: Option<String>,
     pub(crate) provider_cooldowns: BTreeMap<String, u64>,
     pub outages: crate::fallback::Outages,
+    pub(crate) name_searches: Vec<crate::fallback::NameSearch>,
     /// Decoded covers by cached file path.
     pub images: BTreeMap<String, Image>,
     pub(crate) image_order: VecDeque<String>,
@@ -436,6 +439,7 @@ impl Default for App {
             queue_error: None,
             provider_cooldowns: BTreeMap::new(),
             outages: Default::default(),
+            name_searches: Vec::new(),
             images: BTreeMap::new(),
             image_order: VecDeque::new(),
             image_cache: None,
@@ -819,6 +823,7 @@ impl App {
             Msg::Gather(id, event) => self.gather_event(id, event),
             Msg::ImportRead(name, songs) => self.import_read(name, songs),
             Msg::Import(id, row, event) => self.import_event(id, row, event),
+            Msg::Named(id, event) => self.name_event(id, event),
             Msg::Job(id, event) => self.job_event(id, event),
             Msg::JobStaging(id, staging) => {
                 if let Some(job) = self.jobs.iter_mut().find(|j| j.id == id && j.is_running()) {

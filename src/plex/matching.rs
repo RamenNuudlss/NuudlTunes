@@ -281,10 +281,10 @@ pub fn accepts(wanted: &Track, title: &str, line: &str) -> Option<Level> {
     (parts.iter().all(|part| is_edition(part)) && same(wanted.clone(), &wanted.title)).then_some(Level::Close)
 }
 
-/// A title as it is best searched for, without the guests that services write differently.
+/// A title as it is best searched for, without the guests and films that services write differently.
 pub fn search_title(title: &str) -> &str {
     let lower = title.to_ascii_lowercase();
-    let end = [" (feat", " [feat", " (ft", " [ft", " (with ", " [with "].iter().filter_map(|word| lower.find(word)).min();
+    let end = [" (feat", " [feat", " (ft", " [ft", " (with ", " [with ", " - from ", " (from ", " [from "].iter().filter_map(|word| lower.find(word)).min();
     without_guest(title[..end.unwrap_or(title.len())].trim())
 }
 
@@ -369,6 +369,12 @@ mod tests {
         }
         assert_eq!(accepts(&track("Live", "Band", ""), "Song (Live)", "Band"), None);
         assert_eq!(accepts(&track("Song (Live)", "Band", ""), "Song", "Band"), None);
+        assert_eq!((search_title("Song - From 'Film' Original Motion Picture Soundtrack"), search_title("Song (From \"Film\")"), search_title("Song from Home")), ("Song", "Song", "Song from Home"));
+        // As Spotify exports write it, and as others do.
+        let film = track("Song - From 'Film' Original Motion Picture Soundtrack", "One Actor;Another Actor", "");
+        for (title, line) in [("Song (From \"Film\")", "One Actor, Another Actor"), ("Song", "One Actor · Film (The Movie Soundtrack)")] {
+            assert_eq!(accepts(&film, title, line), Some(Level::Same), "{title} / {line}");
+        }
         assert_eq!((search_title("Song (feat. A) [Live]"), search_title("Song ft. B"), search_title("(Intro) Song")), ("Song", "Song", "(Intro) Song"));
     }
 
