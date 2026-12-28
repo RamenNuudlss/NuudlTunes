@@ -12,6 +12,8 @@ mod automation;
 mod catalog;
 #[cfg(debug_assertions)]
 mod check_minimized;
+#[cfg(debug_assertions)]
+mod check_opening;
 mod compat;
 mod extensions;
 mod extension_updates;
@@ -367,6 +369,11 @@ fn main() {
         check_minimized::run();
         return;
     }
+    #[cfg(debug_assertions)]
+    if args.iter().any(|arg| arg == "--check-opening") {
+        check_opening::run();
+        return;
+    }
     // A mistyped option must not open the app on the user's own data.
     let flags: Vec<String> = FLAGS.iter().map(|(flag, value)| format!("  {flag}{value}")).collect();
     let usage = format!("Options for headless runs:\n{}", flags.join("\n"));
@@ -441,6 +448,7 @@ fn main() {
     let mut app = App::default();
     claim.hold(&mut app);
     ui::intro::start(&mut app);
+    app.shell.come_to_front(updates::comes_to_front());
     if let Err(error) = cpui::run(options(), app) {
         eprintln!("NuudlTunes could not start: {error}");
         std::process::exit(1);

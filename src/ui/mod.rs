@@ -84,9 +84,11 @@ pub struct Shell {
     alarm: Option<background::Alarm>,
     /// What was asked of the window between frames.
     effects: Vec<Effect>,
-    /// The opening, while it plays, and whether it has.
+    /// The opening, while it plays, and how it ended at a start.
     intro: Option<intro::Intro>,
-    intro_seen: bool,
+    intro_ended: Option<intro::Played>,
+    /// Whether to bring the window to the front with the next update.
+    front: bool,
     /// Where the top bar has the logo and the name.
     mark: Option<(cpui::Rect, cpui::Rect)>,
     tray: Option<tray::Tray>,
@@ -102,6 +104,11 @@ impl Shell {
     /// Whether the opening plays.
     pub fn opening(&self) -> bool {
         self.intro.is_some()
+    }
+
+    /// Has the window come to the front once it is there, if `front`.
+    pub fn come_to_front(&mut self, front: bool) {
+        self.front = front;
     }
 
     /// Saves the window's size for the next launch.

@@ -121,6 +121,9 @@ pub(super) fn update(s: &mut App, app: &mut AppControl<'_>) {
         s.shell.hidden = false;
         app.minimize_window(Window::MAIN);
     }
+    if std::mem::take(&mut s.shell.front) {
+        show(s, app, None);
+    }
     if std::mem::take(&mut s.shell.hide) {
         s.shell.hidden = true;
         sync(s, app);
@@ -140,6 +143,10 @@ pub(super) fn update(s: &mut App, app: &mut AppControl<'_>) {
         instance.wake_with(app.waker());
         let launch = instance.activations().last();
         if let Some(launch) = launch {
+            if s.shell.hidden {
+                // To the user, this starts NuudlTunes.
+                super::intro::started(s);
+            }
             show(s, app, launch.activation_token());
         }
     }

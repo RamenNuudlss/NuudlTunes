@@ -2,6 +2,13 @@
 
 The section of a version is shown in the app when it offers the update.
 
+## 1.5.1
+
+- The opening animation waits until the window is in front, so it no longer plays behind another one; it plays once more after this update
+- It also plays when you start NuudlTunes while it waits in the tray, if it is set to play at every start
+- Only a click, Escape, Enter or Space skips it, and not in its first half second
+- After Update and Restart, the new version comes up in front
+
 ## 1.5.0
 
 - An opening animation on the first start: a noodle plays as a sound wave and rolls up into the logo; click or press a key to skip it

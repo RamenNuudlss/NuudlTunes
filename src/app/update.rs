@@ -165,7 +165,8 @@ impl App {
             return;
         }
         self.shell.keep_window(&self.paths);
-        updates::restart_on_exit(target);
+        // With the popup closed, nobody waits for the new version.
+        updates::restart_on_exit(target, self.updater.popup);
         tx.close_window();
     }
 

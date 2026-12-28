@@ -98,6 +98,38 @@ jobs:
         env:
           NUUDLTUNES_HOME: ${{ runner.temp }}/minimized
         run: cargo run --locked -- --check-minimized
+      - name: Play the opening in a window
+        if: runner.os == 'Windows'
+        shell: pwsh
+        env:
+          NUUDLTUNES_HOME: ${{ runner.temp }}/opening
+        run: |
+          cargo build --locked
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          New-Item -ItemType Directory -Force pictures | Out-Null
+          $app = Start-Process target/debug/nuudltunes.exe -ArgumentList '--check-opening' -PassThru -NoNewWindow -RedirectStandardOutput opening.txt -RedirectStandardError errors.txt
+          $null = $app.Handle
+          $screen = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+          for ($n = 0; $n -lt 40 -and -not $app.HasExited; $n++) {
+            try {
+              $picture = [System.Drawing.Bitmap]::new($screen.Width, $screen.Height)
+              $graphics = [System.Drawing.Graphics]::FromImage($picture)
+              $graphics.CopyFromScreen(0, 0, 0, 0, $picture.Size)
+              $picture.Save("$PWD/pictures/$('{0:d2}' -f $n).png")
+            } catch { Write-Host "No picture: $_" }
+            Start-Sleep -Milliseconds 150
+          }
+          $app.WaitForExit()
+          Get-Content opening.txt, errors.txt
+          if ($app.ExitCode -ne 0) { exit 1 }
+      - name: Keep the pictures of the opening
+        if: always() && runner.os == 'Windows'
+        uses: actions/upload-artifact@v7
+        with:
+          name: opening
+          path: pictures/
+          if-no-files-found: ignore
+          retention-days: 1
       - name: Build and package
         run: cargo run --locked -p xtask -- --platform "${{ matrix.platform }}"
       - name: Upload build artifact

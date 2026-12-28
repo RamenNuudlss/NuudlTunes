@@ -241,8 +241,8 @@ pub struct Settings {
     pub job_timeout_seconds: u64,
     pub theme: Theme,
     pub theme_preset: ThemePreset,
-    /// Whether the opening has played, and whether it plays at every start.
-    pub intro_seen: bool,
+    /// What became of the opening at the first start, and whether it plays at every one.
+    pub intro: crate::ui::intro::Played,
     pub intro_always: bool,
     /// The newest version whose popup was closed; it is offered by the status bar alone from then on.
     pub update_seen: String,
@@ -267,7 +267,7 @@ impl Default for Settings {
             speed_limit: 0,
             volume: DEFAULT_VOLUME,
             resolver_failover: true, downloader_failover: false, destination_services: Vec::new(), force_destination: false, retry_limit: 3, job_timeout_seconds: 900, theme: Theme::System,
-            theme_preset: ThemePreset::default(), intro_seen: false, intro_always: false, update_seen: String::new(), quality: None, preferred: BTreeMap::new(), options: BTreeMap::new(),
+            theme_preset: ThemePreset::default(), intro: Default::default(), intro_always: false, update_seen: String::new(), quality: None, preferred: BTreeMap::new(), options: BTreeMap::new(),
         }
     }
 }
@@ -337,7 +337,7 @@ pub fn load_settings(paths: &Paths) -> Settings {
         volume: json["volume"].as_f64().map_or(DEFAULT_VOLUME, |volume| volume.clamp(0.0, 1.0) as f32),
         theme: Theme::ALL.into_iter().find(|t| json["theme"].as_str() == Some(t.key())).unwrap_or_default(),
         theme_preset: json["theme_preset"].as_str().map(ThemePreset::from_key).unwrap_or_default(),
-        intro_seen: json["intro_seen"].as_bool().unwrap_or_default(),
+        intro: json["intro"].as_str().map(crate::ui::intro::Played::from_key).unwrap_or_default(),
         intro_always: json["intro_always"].as_bool().unwrap_or_default(),
         quality: serde_json::from_value(json["quality"].clone()).unwrap_or_default(),
         update_seen: json["update_seen"].as_str().unwrap_or_default().to_owned(),
@@ -374,7 +374,7 @@ pub fn save_settings(paths: &Paths, settings: &Settings) -> Result<(), String> {
             "job_timeout_seconds": settings.job_timeout_seconds,
             "theme": settings.theme.key(),
             "theme_preset": settings.theme_preset.key(),
-            "intro_seen": settings.intro_seen,
+            "intro": settings.intro.key(),
             "intro_always": settings.intro_always,
             "update_seen": settings.update_seen,
             "quality": settings.quality,

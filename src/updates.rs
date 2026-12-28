@@ -32,7 +32,7 @@ const PACKAGE: Option<&str> = if cfg!(all(windows, target_arch = "x86_64")) {
 };
 
 /// What takes the app's place once it has closed.
-static RESTART: Mutex<Option<PathBuf>> = Mutex::new(None);
+static RESTART: Mutex<Option<(PathBuf, bool)>> = Mutex::new(None);
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Release {
@@ -223,18 +223,45 @@ pub fn clean_up(target: &Path) {
     }
 }
 
-/// Starts `app` once this one has closed and let go of its files.
-pub fn restart_on_exit(app: PathBuf) {
-    *RESTART.lock().unwrap() = Some(app);
+/// Has a new version that starts with this come to the front, as the user waits for it.
+const FRONT: &str = "NUUDLTUNES_FRONT";
+
+/// Starts `app` once this one has closed and let go of its files; in front, if the user `waits`
+/// for it and has this one in front.
+pub fn restart_on_exit(app: PathBuf, waits: bool) {
+    *RESTART.lock().unwrap() = Some((app, waits && may_pass_on_front()));
+}
+
+/// Windows lets a new window come up in front only for the program the user is in, or one which
+/// that lets do so. It is asked while this window is still there.
+fn may_pass_on_front() -> bool {
+    #[cfg(windows)]
+    {
+        use windows_sys::Win32::UI::WindowsAndMessaging::{ASFW_ANY, AllowSetForegroundWindow};
+        // SAFETY: takes no pointers.
+        unsafe { AllowSetForegroundWindow(ASFW_ANY) != 0 }
+    }
+    #[cfg(not(windows))]
+    true
+}
+
+/// Whether the version before asked this one to come to the front.
+pub fn comes_to_front() -> bool {
+    std::env::var_os(FRONT).is_some()
 }
 
 /// Starts the new version, when an update asked for it.
 pub fn restart_if_asked() {
-    let Some(app) = RESTART.lock().unwrap().take() else { return };
+    let Some((app, front)) = RESTART.lock().unwrap().take() else { return };
     let mut command = std::process::Command::new(&app);
     // Those of the AppImage that is closing.
     for name in ["APPIMAGE", "APPDIR", "ARGV0", "OWD"] {
         command.env_remove(name);
+    }
+    // It may be this one's own from the last time.
+    command.env_remove(FRONT);
+    if front {
+        command.env(FRONT, "1");
     }
     if let Err(error) = command.spawn() {
         eprintln!("NuudlTunes was updated but could not start again: {error}");
