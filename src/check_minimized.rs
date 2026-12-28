@@ -40,6 +40,10 @@ impl cpui::App for Check {
     fn ui(&mut self, ui: &mut Ui<'_>) {
         self.frames += 1;
         self.app.ui(ui);
+        // The window draws again, and nothing else may be due that has the update look.
+        if matches!(self.phase, Phase::Back(_)) {
+            ui.waker().wake();
+        }
     }
 
     fn close_requested(&mut self, window: Window) -> bool {
@@ -101,10 +105,14 @@ impl cpui::App for Check {
             Phase::Hidden { frames } if self.app.jobs.iter().all(|job| matches!(job.status, Status::Failed(_))) => {
                 println!("hidden: {}, frames meanwhile: {}, jobs run: {}", !app.is_window_visible(Window::MAIN), self.frames - frames, self.app.jobs.len());
                 // As a second launch does; it is this program without the option.
-                let program = std::env::current_exe().and_then(|path| std::process::Command::new(path).spawn());
-                if let Err(error) = program {
-                    eprintln!("The second launch did not start: {error}");
-                    std::process::exit(1);
+                match std::env::current_exe().and_then(|path| std::process::Command::new(path).spawn()) {
+                    Ok(mut launch) => {
+                        std::thread::spawn(move || println!("second launch: {:?}", launch.wait()));
+                    }
+                    Err(error) => {
+                        eprintln!("The second launch did not start: {error}");
+                        std::process::exit(1);
+                    }
                 }
                 self.phase = Phase::Back(Instant::now());
             }
