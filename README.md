@@ -1,70 +1,136 @@
-<img alt="NuudlTunes logo, a pink-swirled fish cake" width="112" src="assets/appicon.png" align="left">
+<h1 align="center">
+  <picture>
+    <source media="(prefers-reduced-motion: reduce)" srcset="docs/images/opening.png">
+    <img alt="NuudlTunes. Built for automation." src="docs/images/opening.webp" width="100%">
+  </picture>
+</h1>
 
-# NuudlTunes
+**NuudlTunes is a reskinned [Flacora](https://github.com/spotbye/Flacora) built for automation.** Follow an artist, drop in a playlist or take a whole discography, then walk away. It leaves out what is already on your Plex server, goes to another server when one fails, and keeps trying for up to three days.
 
-A reskinned [Flacora](https://github.com/spotbye/Flacora) with quality-of-life improvements: it knows what is already on your Plex server, keeps an eye on the artists you follow, and puts the album art first.
+<p>
+  <a href="https://github.com/RamenNuudlss/NuudlTunes/releases/latest/download/NuudlTunes-windows-x64.exe"><img alt="Download for Windows" src="docs/images/button-windows.svg" height="46"></a>&nbsp;
+  <a href="https://github.com/RamenNuudlss/NuudlTunes/releases/latest/download/NuudlTunes-linux-x64.AppImage"><img alt="Download for Linux" src="docs/images/button-linux.svg" height="46"></a>
+</p>
 
-<br clear="left">
+For Windows 10 and 11 (x64), and as an AppImage for Linux (x64). There is nothing to install: keep the file in a folder of your own and open it. The Windows build is not code-signed, so SmartScreen may ask before the first start; choose **More info**, then **Run anyway**. On a Mac or an ARM machine you can [build it yourself](docs/BUILDING.md).
 
-![An artist's page with twelve album covers; a line under each shows how much of it is already in Plex](docs/images/artist.png)
+## One night with nobody at the computer
 
-## Download
+<picture>
+  <source media="(prefers-reduced-motion: reduce)" srcset="docs/images/one-night-still.svg">
+  <img alt="A timeline drawn as a noodle. 11:10 PM: you close the window, and NuudlTunes moves to the tray and keeps going. 12:30 AM: a new album is out; you follow the artist, so its 12 songs join the queue. Five are already in Plex and are left out. 12:41 AM: a server stops answering, and the next songs come from another one in the same quality. 1:05 AM: now nothing answers, and the songs wait 2 minutes, then 5, then 15. 1:27 AM: it works again, and the queue goes on by itself. 7:30 AM: seven new songs, and nobody clicked anything." src="docs/images/one-night.svg" width="100%">
+</picture>
 
-| System | File |
-| --- | --- |
-| Windows 10 and 11 (x64) | [NuudlTunes-windows-x64.exe](https://github.com/RamenNuudlss/NuudlTunes/releases/latest/download/NuudlTunes-windows-x64.exe) |
-| Linux (x64) | [NuudlTunes-linux-x64.AppImage](https://github.com/RamenNuudlss/NuudlTunes/releases/latest/download/NuudlTunes-linux-x64.AppImage) |
+The night is made up, but the app does every step of it by itself. This is what it looks like when a server goes down halfway through:
 
-There is nothing to install: keep the file in a folder of your own and open it. The Windows build is not code-signed, so SmartScreen may ask before the first start; choose **More info**, then **Run anyway**. On a Mac or an ARM machine you can [build it yourself](docs/BUILDING.md).
+![The Downloads page. A banner says that Tidal isn't answering, that two songs wait and will go on without you, and that the next try is in 5 minutes. Another song is downloading from Qobuz meanwhile.](docs/images/server-down.png)
+
+## Set it up once
+
+1. **Add your extensions.** Downloads come from the same `.fext` packages that Flacora uses. They are separate projects and not included, and without them NuudlTunes downloads nothing.
+2. **[Connect Plex](#connect-plex)**, so that nothing is downloaded twice.
+3. **Pick a quality** at the top of **Downloads**.
+4. **Pick a service** at **Service After Resolving** under **Settings > Queue**. Songs from Spotify or Apple Music links then no longer wait for you to choose one.
+5. **Follow your artists** and turn on **Auto-Download All** on the **Artists** page.
+6. **Turn on Keep Running in the Background** under **Settings > Queue**.
+
+After that it only stops for what it can't decide: links that may be to different recordings, a song that Plex has in another version, or one that no service has.
 
 **Coming from Flacora?** Close Flacora, then start NuudlTunes. The first start copies your settings, library, queue and extensions. Flacora's own folder stays as it is, so both keep working.
 
-NuudlTunes downloads nothing by itself. It uses the same `.fext` extension packages as Flacora, which are separate projects and are not included here.
+## Everything it adds to Flacora
 
-## What it adds to Flacora
+### Keeps trying until it downloads
 
-**Your Plex server**
-- Connect a Plex music library, and tracks you already have are marked **In Plex** and skipped.
-- When only another version matches, such as a live recording, you are asked first.
-- An artist's page shows how much of every album you own: all of it, 5 of 12 tracks, or none.
+<img alt="" src="docs/images/cover-trying.svg" width="28%" align="left">
 
-**Whole albums and artists**
-- Right-click a track, album, playlist or artist and choose **Move to Downloads**. Repeats and songs in Plex are left out.
+- When a server fails, a song goes on with another downloader, then with another service that has the same recording in your quality.
+- If nothing works, songs wait and try again for up to three days, also after a restart.
+- Servers that are down or ask for fewer requests are left alone for a while. A banner says which.
+- It is one switch under **Settings > Queue**, on from the start.
 
-**Lists of songs**
-- Import a CSV with **Import CSV** on Downloads, or drop the file there. Exports from Exportify, TuneMyMusic, Soundiiz, Shazam and Apple Music work, and so does any sheet with Title and Artist columns.
-- Songs you already have are left out, links are used as they are, and the rest are looked up in the service chosen in Browse. What it found is listed by name before you download it, and anything it cannot find can be saved as a new CSV.
-- A list may hold a whole library of up to 100,000 songs. Up to 10,000 new ones are taken at a time.
+<br clear="left">
 
-**Quality**
-- One choice on Downloads for everything new: Best Available, Hi-Res Only or CD, whichever extension ends up with the song.
-- Click the quality of a song in the queue to change it, or **Change Quality** for all that wait.
+### Skips what you already have
 
-**Keeps going by itself**
-- When a server fails, a song goes on with another downloader or service that has the same recording in your quality. If none works, it waits and tries again for up to three days, also after a restart.
-- A banner tells which server is down. Songs that need you, such as one that no service has, are still marked as failed.
-- **Keep Trying Until It Downloads** under **Settings > Queue** turns this off.
+<img alt="" src="docs/images/cover-plex.svg" width="28%" align="left">
 
-**In the background**
-- Turn on **Keep Running in the Background** under **Settings > Queue**, and closing the window leaves NuudlTunes in the tray by the clock, still downloading.
-- Click its icon to open it again, or right-click it to pause the queue or quit.
+- Connect a Plex music library, and songs you own are marked **In Plex** and left out.
+- An artist's page shows how much of every album you have: all of it, 5 of 12 tracks, or none.
+- When Plex only has another version, such as a live recording, you are asked first.
+- **Show Skipped** lists what an import left out and where you have it.
 
-**Artists you follow**
-- Follow an artist and new releases are collected for you while the app is open.
-- The **Artists** page lists everyone you follow, with downloading new releases on or off for each of them. It is off until you turn it on.
+<br clear="left">
 
-**Updates**
-- A popup tells you when a new version is out and what changed. One button downloads it, checks it and restarts the app.
+![An artist's page with album covers. A line under each shows how much of it is in Plex, such as 5 of 12.](docs/images/artist.png)
 
-**A new look**
-- Covers first, tabs across the top, and seven styles to pick from under **Settings > Appearance**.
-- An opening animation on the first start, which you can have at every start or skip with a click.
+### Follows your artists
 
-![The same library in six of the seven styles](docs/images/styles.png)
+<img alt="" src="docs/images/cover-follow.svg" width="28%" align="left">
 
-![The Downloads page, with a noodle as its progress bar](docs/images/downloads.png)
+- Follow an artist, and the app looks for new singles and albums every six hours while it is open.
+- With **Auto** on, new releases download by themselves. Without it, they wait for you on Downloads.
+- The **Artists** page lists everyone you follow, with a switch for each of them and one for all.
 
-*The band and covers in these pictures are made up.*
+<br clear="left">
+
+![The Artists page with five followed artists. Automatic downloads are on for all of them, and two have a new release.](docs/images/following.png)
+
+### Takes whole libraries at once
+
+<img alt="" src="docs/images/cover-library.svg" width="28%" align="left">
+
+- Right-click a track, album, playlist or artist and choose **Move to Downloads** to take all of it, without repeats.
+- Import a CSV of up to 100,000 songs, 10,000 new ones at a time. Exports from Exportify, TuneMyMusic, Soundiiz, Shazam and Apple Music work, as does any sheet with Title and Artist columns.
+- Songs are listed by name and cover first, and you can take out any of them.
+- What an import can't find can be saved as a new CSV.
+
+<br clear="left">
+
+### Works in the background
+
+<img alt="" src="docs/images/cover-background.svg" width="28%" align="left">
+
+- Close the window, and NuudlTunes goes on from the tray by the clock. Its icon tells how many songs are done.
+- Click the icon to open the window again, or right-click it to pause the queue or quit.
+- Downloads, retries, imports and followed artists also go on while the window is minimized.
+- New downloads never wait behind an old pause, and paused songs say so.
+
+<br clear="left">
+
+### One quality for everything
+
+<img alt="" src="docs/images/cover-quality.svg" width="28%" align="left">
+
+- Choose Best Available, Hi-Res Only or CD once, whichever extension ends up with the song.
+- Click the quality of any song in the queue to change it, or change all that wait.
+- Best Available takes CD where a service has nothing higher, instead of failing.
+
+<br clear="left">
+
+### Keeps itself up to date
+
+<img alt="" src="docs/images/cover-update.svg" width="28%" align="left">
+
+- A popup tells you when a new version is out and what changed.
+- One button downloads it, checks it and restarts the app.
+
+<br clear="left">
+
+### Puts the covers first
+
+<img alt="" src="docs/images/cover-look.svg" width="28%" align="left">
+
+- A new look with big album art, tabs across the top and a noodle for a progress bar.
+- The queue shows names and covers instead of links, and long queues stay fast.
+- Seven styles, six of them in light and dark: Black Garlic, Shoyu, Spicy Miso, Tonkotsu, Nori, Narutomaki and Shio.
+- An opening animation, which is the one at the top of this page. It plays at the first start, or at every start if you like it.
+
+<br clear="left">
+
+![One Library page cut into seven diagonal strips, each in another style](docs/images/styles.png)
+
+Flacora's library, player, tag editor, lyrics and FLAC verifier are all still here. The [changelog](CHANGELOG.md) has the changes by version. The bands and covers in these pictures are made up.
 
 ## Connect Plex
 
