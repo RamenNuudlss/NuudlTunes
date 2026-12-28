@@ -114,6 +114,20 @@ fn overlap(a: Rect, b: Rect) -> bool {
 }
 
 #[test]
+fn the_opening_can_be_played_again_and_at_every_start() {
+    let mut harness = section(fixtures::settings, "appearance");
+    let root = tempfile::tempdir().unwrap();
+    connect(&mut harness, root.path());
+    let name = "Opening Animation at Every Start";
+    assert!(!is_on(&harness, name));
+    click_key(&mut harness, "intro-always");
+    assert!(harness.app.settings.intro_always && is_on(&harness, name));
+    assert_saved(&mut harness, "the opening at every start");
+    click_key(&mut harness, "play-intro");
+    assert!(harness.app.shell.opening());
+}
+
+#[test]
 fn running_in_the_background_is_a_choice() {
     let mut harness = section(fixtures::settings, "queue");
     let root = tempfile::tempdir().unwrap();
@@ -752,7 +766,7 @@ fn every_change_of_a_section_offers_its_reset_and_is_taken_back() {
             |s| s.finishing.gain = crate::finishing::Gain::Track,
             |s| s.finishing.cover_side = Some(800),
         ]),
-        ("appearance", "reset-appearance", &[|s| s.theme = Theme::Dark, |s| s.theme_preset = crate::preset::ThemePreset::Tonkotsu]),
+        ("appearance", "reset-appearance", &[|s| s.intro_always = true, |s| s.theme = Theme::Dark, |s| s.theme_preset = crate::preset::ThemePreset::Tonkotsu]),
         ("defaults", "reset-default-extensions", &[|s| _ = s.preferred.insert("tidal".into(), "nereus".into())]),
         ("helpers", "reset-helpers", &[|s| s.helpers.ffmpeg_dir = Some("C:/Tools".into()), |s| s.helpers.browser_executable = Some("C:/Tools/chrome.exe".into())]),
         ("queue", "reset-queue", &[

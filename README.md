@@ -53,6 +53,7 @@ NuudlTunes downloads nothing by itself. It uses the same `.fext` extension packa
 
 **A new look**
 - Covers first, tabs across the top, and seven styles to pick from under **Settings > Appearance**.
+- An opening animation on the first start, which you can have at every start or skip with a click.
 
 ![The same library in six of the seven styles](docs/images/styles.png)
 

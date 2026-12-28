@@ -235,6 +235,7 @@ impl App {
     pub fn reset_appearance_settings(&mut self) {
         self.settings.theme = Theme::default();
         self.settings.theme_preset = ThemePreset::default();
+        self.settings.intro_always = false;
         self.save_settings();
     }
 
@@ -291,6 +292,11 @@ impl App {
 
     pub fn set_resume_queue_on_start(&mut self, enabled: bool) {
         self.settings.resume_queue_on_start = enabled;
+        self.save_settings();
+    }
+
+    pub fn set_intro_always(&mut self, enabled: bool) {
+        self.settings.intro_always = enabled;
         self.save_settings();
     }
 

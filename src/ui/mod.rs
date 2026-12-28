@@ -8,6 +8,7 @@ pub mod chrome;
 mod downloads;
 mod extensions;
 mod import;
+pub mod intro;
 pub mod icons;
 pub mod kit;
 mod library;
@@ -83,6 +84,11 @@ pub struct Shell {
     alarm: Option<background::Alarm>,
     /// What was asked of the window between frames.
     effects: Vec<Effect>,
+    /// The opening, while it plays, and whether it has.
+    intro: Option<intro::Intro>,
+    intro_seen: bool,
+    /// Where the top bar has the logo and the name.
+    mark: Option<(cpui::Rect, cpui::Rect)>,
     tray: Option<tray::Tray>,
     /// Whether to hide the window with the next update.
     hide: bool,
@@ -93,6 +99,11 @@ pub struct Shell {
 }
 
 impl Shell {
+    /// Whether the opening plays.
+    pub fn opening(&self) -> bool {
+        self.intro.is_some()
+    }
+
     /// Saves the window's size for the next launch.
     pub fn keep_window(&mut self, paths: &store::Paths) {
         if let Some(memory) = &mut self.window {
@@ -199,6 +210,20 @@ fn frame(s: &mut App, ui: &mut Ui<'_>) {
     let palette = Palette::new(s.settings.theme_preset, ui.theme().is_dark());
     kit::set_palette(palette);
 
+    intro::tick(s, ui);
+    if s.shell.intro.as_ref().is_some_and(intro::Intro::covers) {
+        ui.column().fill().bg(palette.frame).children(|_| {});
+        intro::draw(s, ui, &palette);
+        // What concerns the window's contents waits for them.
+        let (now_due, later) = tx.effects.into_iter().partition(|effect| matches!(effect, Effect::CloseWindow));
+        s.shell.effects = later;
+        tx.effects = now_due;
+        apply(s, ui, tx, now);
+        announce(s, ui);
+        kit::end_frame(ui);
+        return;
+    }
+
     commands(s, ui, &mut tx);
     files(s, ui);
     s.record_place();
@@ -232,6 +257,7 @@ fn frame(s: &mut App, ui: &mut Ui<'_>) {
     plex::dialogs(s, ui);
     update::dialog(s, ui, &mut tx);
     exit_dialog(s, ui, &mut tx);
+    intro::draw(s, ui, &palette);
 
     apply(s, ui, tx, now);
     announce(s, ui);
@@ -530,12 +556,19 @@ fn top_bar(s: &mut App, ui: &mut Ui<'_>) {
             chrome::buttons(ui, &layout.left);
             ui.row().w(4.0).children(|_| {});
         }
-        ui.row().gap(9).items_center().children(|ui| {
-            if !kit::logo(ui, s.logo.as_ref(), 32.0) {
-                kit::icon(ui, icons::NARUTOMAKI, 30.0, p.accent);
-            }
+        // The opening brings them here itself.
+        let coming = s.shell.intro.as_ref().is_some_and(intro::Intro::has_logo);
+        ui.row().gap(intro::GAP).items_center().opacity(if coming { 0.0 } else { 1.0 }).children(|ui| {
+            let logo = ui.row().size(intro::LOGO, intro::LOGO).center().children_with_response(|ui| {
+                if !kit::logo(ui, s.logo.as_ref(), intro::LOGO) {
+                    kit::icon(ui, icons::NARUTOMAKI, 30.0, p.accent);
+                }
+            });
             if named {
-                kit::display(ui, "NuudlTunes", 17.0, p.text);
+                let name = ui.row().items_center().children_with_response(|ui| kit::display(ui, "NuudlTunes", intro::TITLE, p.text));
+                s.shell.mark = Some((logo.1.rect(), name.1.rect()));
+            } else {
+                s.shell.mark = None;
             }
         });
         let mut taken = None;

@@ -8,7 +8,7 @@ mod library;
 mod settings;
 mod plex;
 mod shell;
-mod support;
+pub(super) mod support;
 mod update;
 
 use super::close_request;

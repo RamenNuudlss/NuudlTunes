@@ -64,6 +64,8 @@ enum Intent {
     Concurrency(usize),
     QueueStartup(bool),
     Background(bool),
+    IntroAlways(bool),
+    PlayIntro,
     Destination(Option<&'static Service>),
     Fallback(&'static Service),
     ForceDestination,
@@ -154,6 +156,8 @@ fn apply(s: &mut App, tx: &mut Tx, intent: Intent) {
         Intent::InstallHelper(helper) => s.install_helper(helper),
         Intent::Concurrency(n) => s.set_max_concurrent_jobs(n),
         Intent::QueueStartup(on) => s.set_resume_queue_on_start(on),
+        Intent::IntroAlways(on) => s.set_intro_always(on),
+        Intent::PlayIntro => super::intro::play(s),
         Intent::Background(on) => {
             s.set_background(on);
             super::tray::wake(s);
@@ -486,7 +490,7 @@ fn lyrics_row(s: &App, ui: &mut Ui<'_>, out: &mut Vec<Intent>) {
 fn appearance(s: &App, ui: &mut Ui<'_>, out: &mut Vec<Intent>) {
     let p = pal();
     let defaults = store::Settings::default();
-    let changed = s.settings.theme != defaults.theme || s.settings.theme_preset != defaults.theme_preset;
+    let changed = s.settings.theme != defaults.theme || s.settings.theme_preset != defaults.theme_preset || s.settings.intro_always;
     let mut reset = false;
     section(
         ui,
@@ -523,6 +527,15 @@ fn appearance(s: &App, ui: &mut Ui<'_>, out: &mut Vec<Intent>) {
                 let items: Vec<(Theme, &str)> = Theme::ALL.iter().map(|t| (*t, t.label())).collect();
                 if kit::tabs(ui, "theme", "Color Mode", &mut value, &items) {
                     out.push(Intent::Theme(value));
+                }
+            });
+            kit::separator(ui);
+            setting(ui, "setting-intro", "Opening Animation at Every Start", "Otherwise it plays only the first time. Click to skip it.", |ui| {
+                if kit::button(ui, "play-intro", "Play Now", Some(icons::PLAY), Variant::Outline).clicked() {
+                    out.push(Intent::PlayIntro);
+                }
+                if switch(ui, "intro-always", "Opening Animation at Every Start", s.settings.intro_always) {
+                    out.push(Intent::IntroAlways(!s.settings.intro_always));
                 }
             });
         },

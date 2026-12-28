@@ -2,6 +2,11 @@
 
 The section of a version is shown in the app when it offers the update.
 
+## 1.5.0
+
+- An opening animation on the first start: a noodle plays as a sound wave and rolls up into the logo; click or press a key to skip it
+- Play it again, or have it at every start, in Settings > Appearance
+
 ## 1.4.0
 
 - Run in the background: turn on Keep Running in the Background in Settings > Queue, and closing the window leaves NuudlTunes in the tray by the clock, still downloading

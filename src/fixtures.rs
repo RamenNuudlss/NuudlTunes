@@ -1314,6 +1314,10 @@ pub fn loading(s: &mut App) {
     *s = app;
 }
 
+pub fn intro_wave(s: &mut App) { queue(s); crate::ui::intro::hold(s, 0.85); }
+pub fn intro_roll(s: &mut App) { queue(s); crate::ui::intro::hold(s, 1.55); }
+pub fn intro_name(s: &mut App) { queue(s); crate::ui::intro::hold(s, 3.3); }
+pub fn intro_uncover(s: &mut App) { queue(s); crate::ui::intro::hold(s, 3.7); }
 pub fn queue_close(s: &mut App) { queue(s); s.confirm_action=Some(crate::app::ConfirmAction::Exit); }
 pub fn queue_cleanup(s: &mut App) { queue(s); s.confirm_action=Some(crate::app::ConfirmAction::ClearUnsuccessful); }
 pub fn settings_automation(s: &mut App) { settings(s); s.settings_section=SettingsSection::Queue; s.settings.destination_services=vec!["qobuz".into(),"tidal".into(),"deezer".into()]; s.settings.force_destination=true; s.settings.downloader_failover=true; }

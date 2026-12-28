@@ -214,6 +214,10 @@ const SCENES: &[Scene] = &[
             ("verifier-options", fixtures::flac_checker_options),
             ("verifier-detail", fixtures::flac_checker_detail),
             ("loading", fixtures::loading),
+            ("intro-wave", fixtures::intro_wave),
+            ("intro-roll", fixtures::intro_roll),
+            ("intro-name", fixtures::intro_name),
+            ("intro-uncover", fixtures::intro_uncover),
             ("queue-quality", fixtures::queue_quality),
             ("import-running", fixtures::import_running),
             ("import-done", fixtures::import_done),
@@ -436,6 +440,7 @@ fn main() {
     }
     let mut app = App::default();
     claim.hold(&mut app);
+    ui::intro::start(&mut app);
     if let Err(error) = cpui::run(options(), app) {
         eprintln!("NuudlTunes could not start: {error}");
         std::process::exit(1);

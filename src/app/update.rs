@@ -172,7 +172,7 @@ impl App {
     /// Checks now and then, opens a popup that waits and restarts when it is time. Runs with every
     /// frame.
     pub fn poll_update(&mut self, clock: f64, tx: &mut Tx) {
-        if self.updater.waiting && self.loaded && !self.updater.popup && !self.dialog_open() {
+        if self.updater.waiting && self.loaded && !self.shell.opening() && !self.updater.popup && !self.dialog_open() {
             self.updater.waiting = false;
             self.updater.popup = self.available_update.as_ref().is_some_and(|release| release.version.to_string() != self.settings.update_seen);
         }
